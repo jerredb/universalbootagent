@@ -3,6 +3,7 @@ package bootctl
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -196,11 +197,21 @@ func grubDir() string {
 }
 
 func regenGrubStep() (Step, error) {
+	// After regenerating, remembered removals are stripped again (os-prober re-detects them).
+	withRemovals := func(cmd []string) Step {
+		return Step{Desc: "Regenerate GRUB configuration (then re-apply remembered entry removals)", Cmd: cmd, Do: func() error {
+			if out, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput(); err != nil {
+				return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+			}
+			_, err := applyGrubRemovals()
+			return err
+		}}
+	}
 	if t := firstTool("update-grub"); t != "" {
-		return Step{Desc: "Regenerate GRUB configuration", Cmd: []string{"update-grub"}}, nil
+		return withRemovals([]string{"update-grub"}), nil
 	}
 	if t := firstTool("grub-mkconfig", "grub2-mkconfig"); t != "" {
-		return Step{Desc: "Regenerate GRUB configuration", Cmd: []string{filepath.Base(t), "-o", filepath.Join(grubDir(), "grub.cfg")}}, nil
+		return withRemovals([]string{filepath.Base(t), "-o", filepath.Join(grubDir(), "grub.cfg")}), nil
 	}
 	return Step{}, fmt.Errorf("GRUB tools (update-grub / grub-mkconfig) not found")
 }

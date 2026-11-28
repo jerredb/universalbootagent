@@ -69,3 +69,7 @@ Enable **Preferences → Act as fleet manager** (or `ubagent prefs set fleet.man
 - **Run on selected hosts** previews/applies any action on several hosts at once.
 
 Security: an agent with `fleet.key` rejects non-loopback requests lacking the `X-UBAgent-Key` header (except `/api/hello`), so browse it through the manager. Windows targets are not supported yet.
+
+## Removing entries for good
+
+On the Boot sequence page, **Remove entry** deletes ticked firmware entries, and the GRUB menu card has its own Remove button. Removals are remembered (`removed.json`, list with `ubagent removed`, drop with `ubagent removed forget <n>`) and re-applied by `ubagent enforce`: at service start and stop (before the next boot's GRUB), and after every GRUB regeneration done through ubagent. Menu entries that os-prober re-detects are stripped from `grub.cfg` again; a plain `update-grub` run outside ubagent is corrected at the next shutdown. Re-run `ubagent service enable` once to add the stop hook to an existing service.

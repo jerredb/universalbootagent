@@ -143,6 +143,9 @@ func PlanRotate(kind string) (Plan, error) {
 // re-applies safe repairs and rotates backgrounds when those are enabled.
 func RunBootTasks(c config.Config, logf func(format string, a ...any)) {
 	time.Sleep(20 * time.Second) // let mounts and the network settle
+	if err := Enforce(logf); err != nil {
+		logf("enforce removals: %v\n", err)
+	}
 	if c.RepairAuto {
 		autoRepair(logf)
 	}

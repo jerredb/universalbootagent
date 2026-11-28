@@ -37,6 +37,18 @@ func Commands() []command.Command {
 		}, func(a []string, fs *flag.FlagSet) (Plan, error) {
 			return PlanNetBoot(fs.Lookup("default").Value.String() == "true", fs.Lookup("reboot").Value.String() == "true")
 		})},
+		{Name: "remove", Short: "Remove entries for good (re-removed if they reappear): remove [--grub] <entry id or menu title> [--apply]", Run: wrapFlags("remove", func(fs *flag.FlagSet) {
+			fs.Bool("grub", false, "arguments are GRUB menu titles instead of firmware entry IDs")
+		}, func(a []string, fs *flag.FlagSet) (Plan, error) {
+			if fs.Lookup("grub").Value.String() == "true" {
+				return PlanRemoveEntries("grub", []string{strings.Join(a, " ")})
+			}
+			return PlanRemoveEntries("firmware", a)
+		})},
+		{Name: "removed", Short: "List remembered removals: removed [forget <n>]", Run: removedCommandRun},
+		{Name: "enforce", Short: "Re-apply remembered entry removals now (also runs at service start and stop)", Run: func(a []string, out io.Writer) error {
+			return Enforce(func(f string, v ...any) { fmt.Fprintf(out, f, v...) })
+		}},
 		{Name: "check", Short: "Check firmware boot entries and suggest fixes: check [id ...]", Run: func(a []string, out io.Writer) error {
 			r, err := CheckEntries(a)
 			if err != nil {

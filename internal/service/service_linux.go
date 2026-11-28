@@ -22,11 +22,13 @@ After=network.target
 
 [Service]
 ExecStart=%s serve --config-dir %s
+ExecStop=-%s enforce
+Environment=UBAGENT_CONFIG_DIR=%s
 Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target
-`, quote(exe), quote(cfgDir))
+`, quote(exe), quote(cfgDir), quote(exe), quote(cfgDir))
 	if err := os.MkdirAll(filepath.Dir(unitPath), 0o755); err != nil {
 		return err
 	}

@@ -215,12 +215,14 @@ const rules = {
   up:   () => { const o = ordered(); if (![...picked].some(x=>o.includes(x))) return "select entries in the boot order"; if ([...picked].some(x=>!o.includes(x))) return "unlisted entries cannot be moved"; return moved(-1).join() === o.join() ? "already at the top" : null; },
   down: () => { const o = ordered(); if (![...picked].some(x=>o.includes(x))) return "select entries in the boot order"; if ([...picked].some(x=>!o.includes(x))) return "unlisted entries cannot be moved"; return moved(1).join() === o.join() ? "already at the bottom" : null; },
   def:  () => picked.size !== 1 ? "select exactly one entry" : ordered()[0] === [...picked][0] ? "already the default" : null,
+  remove: () => picked.size ? null : "select entries to remove",
   once: () => picked.size !== 1 ? "select exactly one entry" : null,
 };
 const chainActions = {
   up:   () => act("order", moved(-1)),
   down: () => act("order", moved(1)),
   def:  () => act("default", [[...picked][0]]),
+  remove: () => act("remove-entries", ["firmware", ...picked], load),
   once: () => act("bootonce", [[...picked][0]]),
   reboot: () => act("bootonce-reboot", [[...picked][0]]),
 };
@@ -279,12 +281,13 @@ function renderChain(d) {
       <button data-r=up>▲ Move up</button><button data-r=down>▼ Move down</button>
       <button data-r=def class=primary>★ Make default</button>
       <button data-r=once>⏭ Boot once</button><button data-r=reboot class=danger>⏻ Boot once + reboot</button>
+      <button data-r=remove class=danger title="Delete the ticked entries from the firmware and keep them removed if they reappear">🗑 Remove entry</button>
       <button data-r=check title="Check the ticked entries (all when none are ticked) and suggest fixes">🔍 Check entries</button>
       <span class=sep></span><button data-n=netboot title="One-time PXE/HTTP boot, e.g. into iVentoy">🌐 Network boot once</button><button data-n=netboot-reboot class=danger>🌐 Network boot + reboot</button><button data-n=netboot-default title="Make network boot the firmware default">🌐 Network default</button>
       <span class=sp></span><span class=count id=cnt></span></div>
     <div class=card style="padding:0;overflow:auto"><table class=seq>${head}${ord.map((s,i)=>stageRow(s,i+1)).join("")}${rest.length?`<tr><th colspan=6 style="padding-top:1rem">Other entries</th></tr>${rest.map(s=>stageRow(s,"")).join("")}`:""}</table></div>
     ${grubs.map((s,gi)=>`<div class=card><h3>GRUB menu <span class=muted>— ${esc(s.title)}</span></h3>
-      <div class=toolbar style="position:static"><button data-g=default class=primary disabled>★ GRUB default</button><button data-g=once disabled>⏭ Once</button><button data-g=once-reboot class=danger disabled>⏻ Once + reboot</button>
+      <div class=toolbar style="position:static"><button data-g=default class=primary disabled>★ GRUB default</button><button data-g=once disabled>⏭ Once</button><button data-g=once-reboot class=danger disabled>⏻ Once + reboot</button><button data-g=remove class=danger disabled title="Remove from the menu and keep it removed, even if os-prober finds it again">🗑 Remove entry</button>
       <span class=sp></span><button data-g=regen>↻ Regenerate grub.cfg</button></div>
       <table>${flatGrub(s.entries).map(({e,depth})=>`<tr><td class=chk style="width:2rem">${e.sub&&e.sub.length?"":`<input type=radio name=grub value="${esc(e.title)}">`}</td>
         <td style="padding-left:${.6+depth*1.2}rem">${e.default?"★ ":""}${esc(e.title)}${e.detail?` <span class=muted>(${esc(e.detail)})</span>`:""}</td></tr>`).join("")}</table></div>`).join("")}`;
@@ -302,6 +305,7 @@ function afterChain() {
     if (b && b.dataset.g) {
       if (b.dataset.g === "regen") return act("grub-regen", []);
       if (!grubSel) return;
+      if (b.dataset.g === "remove") return act("remove-entries", ["grub", grubSel], load);
       return act("grub-" + b.dataset.g, [grubSel]);
     }
     if (row && !e.target.matches("input")) { const c = $("input[data-sel]", row); if (c) { c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles:true})); } }
