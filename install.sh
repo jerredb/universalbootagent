@@ -124,6 +124,12 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$BIN.new" ./cmd/ubagent
 mv -f "$BIN.new" "$BIN"
 say "Installed $BIN"
 
+# a running service keeps the old binary (and old embedded UI) until restarted
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ubagent-web 2>/dev/null; then
+  say "Restarting ubagent-web to load the new version"
+  systemctl restart ubagent-web
+fi
+
 # ---- web UI service --------------------------------------------------------
 if [ "$SERVICE" -eq 1 ]; then
   say "Enabling web UI service"
