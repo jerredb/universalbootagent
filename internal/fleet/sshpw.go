@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -57,6 +58,9 @@ func sshCmd(target, tool string, args []string, stdin string) (string, error) {
 			SetPassword(target, "")
 			return o, ErrPasswordRequired
 		}
+		if err == nil {
+			installKey(target, pw, exe)
+		}
 		return o, err
 	}
 	o, err := run([]string{"-o", "BatchMode=yes"}, nil, stdin)
@@ -64,4 +68,37 @@ func sshCmd(target, tool string, args []string, stdin string) (string, error) {
 		return o, ErrPasswordRequired
 	}
 	return o, err
+}
+
+var keyTried sync.Map
+
+// installKey makes the next login passwordless: it uses (or creates) a local
+// ed25519 key and copies it to the target with ssh-copy-id. Failures are non-fatal.
+func installKey(target, pw, exe string) {
+	if _, done := keyTried.LoadOrStore(target, true); done {
+		return
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	var pub string
+	for _, n := range []string{"id_ed25519", "id_rsa", "id_ecdsa"} {
+		if _, err := os.Stat(filepath.Join(home, ".ssh", n+".pub")); err == nil {
+			pub = filepath.Join(home, ".ssh", n+".pub")
+			break
+		}
+	}
+	if pub == "" {
+		key := filepath.Join(home, ".ssh", "id_ed25519")
+		_ = os.MkdirAll(filepath.Dir(key), 0o700)
+		if exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "ubagent", "-f", key).Run() != nil {
+			return
+		}
+		pub = key + ".pub"
+	}
+	c := exec.Command("ssh-copy-id", "-i", pub, "-o", "StrictHostKeyChecking=accept-new", "-o", "PreferredAuthentications=password,keyboard-interactive", target)
+	c.Env = append(os.Environ(), "SSH_ASKPASS="+exe, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=:0", "UBAGENT_ASKPASS_PW="+pw)
+	c.Stdin = nil
+	_ = c.Run()
 }
