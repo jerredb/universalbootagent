@@ -49,3 +49,7 @@ Linux/GRUB/efibootmgr paths are tested; Windows (bcdedit) paths and automatic re
 - **Rotate backgrounds**: tick *Rotate* on the Background tab (folder path required, apply once first). When the service starts, a different image of the same light/dark tone is installed; `ubagent rotate background|login [--apply]` does it by hand.
 - **Self-healing**: Preferences → *Re-apply safe repairs at every boot* re-runs safe repairs when the service starts, for firmware that forgets its boot entries. Repairs now re-scan to verify.
 - **GRUB tab**: timeout, style, kernel options, resolution, colours, font (.pf2 or converted TTF/OTF), theme; written to the managed block of `/etc/default/grub`, then grub.cfg is regenerated.
+
+## Network boot (PXE / HTTP)
+
+On the Boot sequence tab, *Network boot once / + reboot / default* point the firmware at its PXE/HTTP entry (e.g. to boot into an iVentoy or other PXE server on your LAN). CLI: `ubagent netboot [--default] [--reboot] [--apply]`. The firmware must already have a network entry; the agent does not run a PXE server itself.

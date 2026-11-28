@@ -31,6 +31,12 @@ func Commands() []command.Command {
 			}
 			return PlanBootOnce(a[0], fs.Lookup("reboot").Value.String() == "true")
 		})},
+		{Name: "netboot", Short: "Boot from network (PXE/HTTP) once: netboot [--default] [--reboot] [--apply]", Run: wrapFlags("netboot", func(fs *flag.FlagSet) {
+			fs.Bool("reboot", false, "reboot immediately")
+			fs.Bool("default", false, "make network boot the firmware default instead")
+		}, func(a []string, fs *flag.FlagSet) (Plan, error) {
+			return PlanNetBoot(fs.Lookup("default").Value.String() == "true", fs.Lookup("reboot").Value.String() == "true")
+		})},
 		{Name: "grub", Short: "GRUB menu: grub default|once <entry> [--reboot], grub regen [--apply]", Run: wrapFlags("grub", func(fs *flag.FlagSet) { fs.Bool("reboot", false, "reboot immediately") }, func(a []string, fs *flag.FlagSet) (Plan, error) {
 			if len(a) == 0 {
 				return Plan{}, fmt.Errorf("usage: grub default <entry> | once <entry> | regen")

@@ -226,6 +226,7 @@ rules.reboot = rules.once;
 function syncChain() {
   document.querySelectorAll("[data-sel]").forEach(c => { c.checked = picked.has(c.dataset.sel); c.closest("tr").classList.toggle("sel", c.checked); });
   const bs = $("#tb"); if (!bs) return;
+  bs.querySelectorAll("button[data-n]").forEach(b => b.onclick = () => act(b.dataset.n, []));
   bs.querySelectorAll("button[data-r]").forEach(b => { const why = rules[b.dataset.r](); b.disabled = !!why; b.title = why || ""; });
   $("#cnt").textContent = picked.size ? `${picked.size} selected` : "nothing selected";
   const all = $("#all"); if (all) { const ids = chainData.stages.filter(s=>s.firmware).map(s=>s.id); all.checked = ids.length && ids.every(i=>picked.has(i)); }
@@ -251,6 +252,7 @@ function renderChain(d) {
       <button data-r=up>▲ Move up</button><button data-r=down>▼ Move down</button>
       <button data-r=def class=primary>★ Make default</button>
       <button data-r=once>⏭ Boot once</button><button data-r=reboot class=danger>⏻ Boot once + reboot</button>
+      <span class=sep></span><button data-n=netboot title="One-time PXE/HTTP boot, e.g. into iVentoy">🌐 Network boot once</button><button data-n=netboot-reboot class=danger>🌐 Network boot + reboot</button><button data-n=netboot-default title="Make network boot the firmware default">🌐 Network default</button>
       <span class=sp></span><span class=count id=cnt></span></div>
     <div class=card style="padding:0;overflow:auto"><table class=seq>${head}${ord.map((s,i)=>stageRow(s,i+1)).join("")}${rest.length?`<tr><th colspan=6 style="padding-top:1rem">Other entries</th></tr>${rest.map(s=>stageRow(s,"")).join("")}`:""}</table></div>
     ${grubs.map((s,gi)=>`<div class=card><h3>GRUB menu <span class=muted>— ${esc(s.title)}</span></h3>
