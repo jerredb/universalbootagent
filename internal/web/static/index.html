@@ -76,7 +76,7 @@ const views = {
   background: ["Background", renderBackground],
   prefs: ["Preferences", renderPrefs],
 };
-let current = location.hash.slice(1) in views ? location.hash.slice(1) : "chain";
+let current = location.hash.slice(1) in views ? location.hash.slice(1) : (localStorage.getItem("ub.tab") in views ? localStorage.getItem("ub.tab") : "chain");
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const human = b => { let u=["B","KiB","MiB","GiB","TiB"],i=0; while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
@@ -290,7 +290,8 @@ function renderRepair(fs) {
 }
 
 let bgPath = "", bgRes = "";
-function renderBackground() {
+function renderBackground(p) {
+  bgPath = p["background.path"] || ""; bgRes = p["background.res"] || "";
   return `<div class=card><p>Pick a folder of images (the best one for this display is chosen) or a single image. It is scaled to the native resolution and GRUB colours are derived from it.</p>
     <div class=field><label class=l>Image or folder</label><input type=text id=bgpath size=48 placeholder="/path/to/images" value="${esc(bgPath)}"><button id=bgbrowse>Browse…</button></div>
     <div class=field><label class=l>Resolution</label><input type=text id=bgres size=12 placeholder="auto (WxH)" value="${esc(bgRes)}"></div>
@@ -307,27 +308,30 @@ async function showBgPreview() {
   const imgs = (d.entries||[]).filter(e=>e.image);
   box.innerHTML = `<div class=muted>${imgs.length} image${imgs.length==1?"":"s"} in this folder</div><div class=grid>${imgs.slice(0,12).map(e=>`<div class=th title="${esc(e.name)}"><img loading=lazy src="/api/preview?w=160&path=${encodeURIComponent(d.path+"/"+e.name)}" alt="">${esc(e.name)}</div>`).join("")}</div>`;
 }
+// remembered server-side so it survives reloads and is shared by every browser
+async function saveBg() {
+  await api("/api/prefs", {key: "background.path", value: bgPath});
+  await api("/api/prefs", {key: "background.res", value: bgRes});
+}
 function afterBackground() {
   $("#bgbrowse").onclick = async () => {
     const v = await pickPath({title: "Choose an image or a folder of images", mode: "any", start: $("#bgpath").value});
-    if (v) { $("#bgpath").value = bgPath = v; showBgPreview(); }
+    if (v) { $("#bgpath").value = bgPath = v; saveBg(); showBgPreview(); }
   };
-  $("#bgpath").onchange = () => { bgPath = $("#bgpath").value; showBgPreview(); };
-  $("#bgres").onchange = () => bgRes = $("#bgres").value;
-  $("#bggo").onclick = () => { bgPath = $("#bgpath").value.trim(); bgRes = $("#bgres").value.trim(); if (!bgPath) return $("#bgbrowse").click(); act("background", bgRes ? [bgPath, bgRes] : [bgPath]); };
+  $("#bgpath").onchange = () => { bgPath = $("#bgpath").value.trim(); saveBg(); showBgPreview(); };
+  $("#bgres").onchange = () => { bgRes = $("#bgres").value.trim(); saveBg(); };
+  $("#bggo").onclick = () => { bgPath = $("#bgpath").value.trim(); bgRes = $("#bgres").value.trim(); if (!bgPath) return $("#bgbrowse").click(); saveBg(); act("background", bgRes ? [bgPath, bgRes] : [bgPath]); };
   showBgPreview();
 }
 
 /* ---------- editable preferences ---------- */
-let prefsOrig = null, newToken = "", prefsMsg = "";
+let prefsOrig = null, prefsMsg = "";
 function renderPrefs(p) {
   prefsOrig = p;
   return `<div class=card>
     <div class=field><label class=l for=p_en>Web UI when client runs</label><label><input type=checkbox id=p_en ${p["web.enabled"]?"checked":""}> enabled</label></div>
     <div class=field><label class=l for=p_svc>Run as background service</label><label><input type=checkbox id=p_svc ${p["web.service"]?"checked":""}> install &amp; start at boot <span class=muted>(needs root/Administrator)</span></label></div>
-    <div class=field><label class=l for=p_addr>Listen address</label><input type=text id=p_addr size=24 value="${esc(p["web.addr"])}"><span class=muted>non-loopback addresses require the access token</span></div>
-    <div class=field><label class=l>Access token</label><span>${p.tokenSet?"set":"not set"}</span><button id=p_rot>Rotate token…</button></div>
-    ${newToken?`<div class=card style="border-color:var(--warn)"><b>New token (shown once):</b> <code>${esc(newToken)}</code></div>`:""}
+    <div class=field><label class=l for=p_addr>Listen address</label><input type=text id=p_addr size=24 value="${esc(p["web.addr"])}"><span class=muted>no built-in authentication: keep it on loopback or put it behind your reverse proxy (e.g. Pangolin)</span></div>
     ${p.restartRequired?`<p class=err>⚠ Address changes take effect after the client/service restarts.</p>`:""}
     <div id=p_msg>${prefsMsg}</div>
     <div class=field style="margin-top:1rem"><button id=p_apply class=primary disabled>Apply</button><button id=p_revert disabled>Revert</button><span class=muted id=p_dirty></span></div></div>`;
@@ -348,13 +352,7 @@ function afterPrefs() {
       msgs.push(ok ? `<div class=okc>✔ ${esc(k)} = ${esc(e[1])}</div>` : `<div class=err>✘ ${esc(k)}: ${esc(d.error)}</div>`);
       if (!ok) break;
     }
-    prefsMsg = msgs.join(""); newToken = ""; await load();
-  };
-  $("#p_rot").onclick = () => {
-    const m = openModal({title: "Rotate access token", body: `<p>The old token stops working after the client/service restarts. The new token is shown once.</p>`,
-      footer: `<button id=c>Cancel</button><button id=ok class=danger>Rotate</button>`});
-    m.$("#c").onclick = m.close;
-    m.$("#ok").onclick = async () => { const [ok, d] = await api("/api/prefs", {rotateToken: true}); m.close(); newToken = ok ? d.token : ""; prefsMsg = ok ? "" : `<div class=err>${esc(d.error)}</div>`; load(); };
+    prefsMsg = msgs.join(""); await load();
   };
   upd();
 }
@@ -362,12 +360,12 @@ function afterPrefs() {
 /* ---------- page plumbing ---------- */
 const after = { chain: afterChain, background: afterBackground, prefs: afterPrefs };
 async function load() {
+  localStorage.setItem("ub.tab", current);
   const [title, render] = views[current], main = $("#main");
   main.onclick = main.onchange = null;
   try {
     let d;
-    if (current === "background") d = null;
-    else { const [ok, r] = await api("/api/" + current); if (!ok) { main.innerHTML = `<h2>${title}</h2><p class=err>${esc(r.error)}</p>`; return; } d = r; }
+    { const [ok, r] = await api("/api/" + (current === "background" || current === "prefs" ? "prefs" : current)); if (!ok) { main.innerHTML = `<h2>${title}</h2><p class=err>${esc(r.error)}</p>`; return; } d = r; }
     main.innerHTML = `<h2>${title}</h2>` + render(d);
     if (after[current]) after[current]();
   } catch (e) { main.innerHTML = `<p class=err>${esc(e)}</p>`; }

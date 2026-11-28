@@ -2,8 +2,6 @@
 package config
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +15,8 @@ type Config struct {
 	WebEnabled bool   `json:"webEnabled"` // start the web UI whenever the client runs
 	WebAddr    string `json:"webAddr"`    // listen address
 	WebService bool   `json:"webService"` // web UI runs as an OS service/startup task
-	WebToken   string `json:"webToken"`   // required when WebAddr is not loopback
+	BgPath     string `json:"bgPath"`     // last chosen background image/folder
+	BgRes      string `json:"bgRes"`      // last chosen background resolution (WxH or empty = auto)
 }
 
 func Default() Config {
@@ -70,16 +69,7 @@ func (c Config) Save() error {
 	return os.WriteFile(p, b, 0o600)
 }
 
-// EnsureToken generates a token if none exists.
-func (c *Config) EnsureToken() {
-	if c.WebToken == "" {
-		b := make([]byte, 16)
-		_, _ = rand.Read(b)
-		c.WebToken = hex.EncodeToString(b)
-	}
-}
-
-var keys = []string{"web.enabled", "web.addr", "web.service"}
+var keys = []string{"web.enabled", "web.addr", "web.service", "background.path", "background.res"}
 
 func (c Config) Get(k string) (string, error) {
 	switch k {
@@ -89,6 +79,10 @@ func (c Config) Get(k string) (string, error) {
 		return c.WebAddr, nil
 	case "web.service":
 		return strconv.FormatBool(c.WebService), nil
+	case "background.path":
+		return c.BgPath, nil
+	case "background.res":
+		return c.BgRes, nil
 	}
 	return "", fmt.Errorf("unknown preference %q (keys: %v)", k, keys)
 }
@@ -107,6 +101,10 @@ func (c *Config) Set(k, v string) error {
 		}
 	case "web.addr":
 		c.WebAddr = v
+	case "background.path":
+		c.BgPath = v
+	case "background.res":
+		c.BgRes = v
 	default:
 		return fmt.Errorf("unknown preference %q (keys: %v)", k, keys)
 	}
@@ -138,7 +136,6 @@ func Run(apply func(Config) error) func([]string, io.Writer) error {
 			if err := c.Set(args[1], args[2]); err != nil {
 				return err
 			}
-			c.EnsureToken()
 			if err := c.Save(); err != nil {
 				return err
 			}

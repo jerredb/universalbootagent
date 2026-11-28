@@ -54,7 +54,6 @@ func Run(args []string, out io.Writer) error {
 		return err
 	case "enable", "disable":
 		c.WebService = args[0] == "enable"
-		c.EnsureToken()
 		if err := c.Save(); err != nil {
 			return err
 		}

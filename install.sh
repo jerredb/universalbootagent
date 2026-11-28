@@ -135,7 +135,7 @@ if [ "$SERVICE" -eq 1 ]; then
   say "Enabling web UI service"
   "$BIN" prefs set web.service true
   "$BIN" service status || true
-  "$BIN" prefs | grep -E 'web\.(addr|token)' || true
+  "$BIN" prefs | grep -E 'web\.addr' || true
 fi
 
 cat <<EOF

@@ -2,10 +2,8 @@
 package web
 
 import (
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
-	"fmt"
 	"io/fs"
 	"net"
 	"net/http"
@@ -24,18 +22,6 @@ import (
 //go:embed static
 var staticFS embed.FS
 
-func isLoopback(addr string) bool {
-	h, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return false
-	}
-	if h == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(h)
-	return ip != nil && ip.IsLoopback()
-}
-
 func jsonHandler(f func() (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := f()
@@ -48,9 +34,9 @@ func jsonHandler(f func() (any, error)) http.HandlerFunc {
 	}
 }
 
-// Handler builds the HTTP handler. When token is non-empty every request must
-// present it (Authorization: Bearer, ?token=, or the ubagent_token cookie).
-func Handler(token, runningAddr string) http.Handler {
+// Handler builds the HTTP handler. Authentication is delegated to a fronting
+// reverse proxy (e.g. Pangolin); state-changing requests still need same-origin JSON.
+func Handler(runningAddr string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/disks", jsonHandler(func() (any, error) { return disk.List() }))
 	mux.Handle("/api/boot", jsonHandler(func() (any, error) { return boot.Detect() }))
@@ -71,36 +57,12 @@ func Handler(token, runningAddr string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		if token == "" && !hostAllowed(r.Host) {
-			http.Error(w, "forbidden host", http.StatusForbidden) // DNS-rebinding guard
-			return
-		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOriginJSON(r) {
 			http.Error(w, "forbidden: same-origin JSON requests only", http.StatusForbidden)
 			return
 		}
-		if token != "" && !authorized(r, token) {
-			http.Error(w, "unauthorized: supply the token (?token=...)", http.StatusUnauthorized)
-			return
-		}
-		if t := r.URL.Query().Get("token"); token != "" && t != "" {
-			http.SetCookie(w, &http.Cookie{Name: "ubagent_token", Value: t, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
-		}
 		mux.ServeHTTP(w, r)
 	})
-}
-
-func hostAllowed(host string) bool {
-	h, _, err := net.SplitHostPort(host)
-	if err != nil {
-		h = host
-	}
-	h = strings.Trim(h, "[]")
-	if h == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(h)
-	return ip != nil && ip.IsLoopback()
 }
 
 // sameOriginJSON is the CSRF guard for state-changing requests: a custom
@@ -112,43 +74,18 @@ func sameOriginJSON(r *http.Request) bool {
 	}
 	if o := r.Header.Get("Origin"); o != "" {
 		u, err := url.Parse(o)
-		return err == nil && u.Host == r.Host
+		return err == nil && (u.Host == r.Host || u.Host == r.Header.Get("X-Forwarded-Host"))
 	}
 	return true
 }
 
-func authorized(r *http.Request, token string) bool {
-	cands := []string{r.URL.Query().Get("token"), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")}
-	if c, err := r.Cookie("ubagent_token"); err == nil {
-		cands = append(cands, c.Value)
-	}
-	for _, c := range cands {
-		if c != "" && subtle.ConstantTimeCompare([]byte(c), []byte(token)) == 1 {
-			return true
-		}
-	}
-	return false
-}
-
 // Listen binds the configured address and returns the URL to open.
-// A token is demanded only when the listener is reachable from other hosts.
 func Listen(c config.Config) (net.Listener, http.Handler, string, error) {
-	token := ""
-	if !isLoopback(c.WebAddr) {
-		token = c.WebToken
-		if token == "" {
-			return nil, nil, "", fmt.Errorf("refusing to listen on %s without a token; run `ubagent prefs set web.addr %s` to generate one", c.WebAddr, c.WebAddr)
-		}
-	}
 	ln, err := net.Listen("tcp", c.WebAddr)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	u := "http://" + ln.Addr().String() + "/"
-	if token != "" {
-		u += "?token=" + token
-	}
-	return ln, Handler(token, c.WebAddr), u, nil
+	return ln, Handler(c.WebAddr), "http://" + ln.Addr().String() + "/", nil
 }
 
 // Serve starts the web UI and blocks.
@@ -163,12 +100,11 @@ func Serve(c config.Config, logf func(format string, a ...any)) error {
 
 func prefsView(c config.Config, running string) map[string]any {
 	return map[string]any{"web.enabled": c.WebEnabled, "web.addr": c.WebAddr, "web.service": c.WebService,
-		"restartRequired": c.WebAddr != running, "tokenSet": c.WebToken != ""}
+		"restartRequired": c.WebAddr != running, "background.path": c.BgPath, "background.res": c.BgRes}
 }
 
 // prefsHandler: GET returns preferences; POST {"key":..,"value":..} updates one
-// (web.service also installs/removes the OS service); POST {"rotateToken":true}
-// issues a new access token.
+// (web.service also installs/removes the OS service).
 func prefsHandler(running string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -181,26 +117,19 @@ func prefsHandler(running string) http.HandlerFunc {
 			fail(500, err)
 			return
 		}
-		rotated := false
 		if r.Method == http.MethodPost {
 			var req struct {
-				Key         string `json:"key"`
-				Value       string `json:"value"`
-				RotateToken bool   `json:"rotateToken"`
+				Key   string `json:"key"`
+				Value string `json:"value"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 				fail(400, err)
 				return
 			}
-			rotated = req.RotateToken
-			if req.RotateToken {
-				c.WebToken = ""
-				c.EnsureToken()
-			} else if err := c.Set(req.Key, req.Value); err != nil {
+			if err := c.Set(req.Key, req.Value); err != nil {
 				fail(400, err)
 				return
 			}
-			c.EnsureToken()
 			if err := c.Save(); err != nil {
 				fail(500, err)
 				return
@@ -220,10 +149,6 @@ func prefsHandler(running string) http.HandlerFunc {
 			}
 		}
 		v := prefsView(c, running)
-		if rotated {
-			v["restartRequired"] = true
-			v["token"] = c.WebToken
-		}
 		json.NewEncoder(w).Encode(v)
 	}
 }
