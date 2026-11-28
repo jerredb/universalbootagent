@@ -66,3 +66,6 @@ func Run(args []string, out io.Writer) error {
 	}
 	return fmt.Errorf("usage: ubagent service [enable|disable|status]")
 }
+
+// Status describes the installed service state.
+func Status() (string, error) { return status() }
