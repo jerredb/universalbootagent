@@ -1,0 +1,108 @@
+package bootctl
+
+import (
+	"bytes"
+	"fmt"
+	"strconv"
+)
+
+// ActionResult is returned to API callers: the plan, and on apply the output.
+type ActionResult struct {
+	Plan    Plan            `json:"plan"`
+	Applied bool            `json:"applied"`
+	Output  string          `json:"output,omitempty"`
+	Error   string          `json:"error,omitempty"`
+	BG      *BackgroundInfo `json:"background,omitempty"`
+}
+
+// Action builds the plan for a named operation and, when apply is true, runs it.
+// Actions: order, default, bootonce, bootonce-reboot, grub-default, grub-once,
+// grub-regen, repair-fix (args[0] = finding id), background (args: image|dir, resolution).
+func Action(name string, args []string, apply bool) (ActionResult, error) {
+	var (
+		p   Plan
+		err error
+		bg  *BackgroundInfo
+	)
+	need := func(n int) error {
+		if len(args) < n {
+			return fmt.Errorf("action %q needs %d argument(s)", name, n)
+		}
+		return nil
+	}
+	switch name {
+	case "order":
+		p, err = PlanSetOrder(args)
+	case "default":
+		if err = need(1); err == nil {
+			p, err = PlanSetDefault(args[0])
+		}
+	case "bootonce", "bootonce-reboot":
+		if err = need(1); err == nil {
+			p, err = PlanBootOnce(args[0], name == "bootonce-reboot")
+		}
+	case "grub-default":
+		if err = need(1); err == nil {
+			p, err = PlanGrubDefault(args[0])
+		}
+	case "grub-once", "grub-once-reboot":
+		if err = need(1); err == nil {
+			p, err = PlanGrubOnce(args[0], name == "grub-once-reboot")
+		}
+	case "grub-regen":
+		p, err = PlanGrubRegen()
+	case "repair-fix":
+		if err = need(1); err != nil {
+			break
+		}
+		var id int
+		if id, err = strconv.Atoi(args[0]); err != nil {
+			break
+		}
+		var fs []Finding
+		if fs, err = ScanRepair(); err != nil {
+			break
+		}
+		err = fmt.Errorf("no such finding %d", id)
+		for _, f := range fs {
+			if f.ID == id {
+				if f.Fix == nil {
+					err = fmt.Errorf("finding %d has no automatic fix", id)
+				} else {
+					p, err = *f.Fix, nil
+				}
+			}
+		}
+	case "background":
+		if err = need(1); err != nil {
+			break
+		}
+		o := BackgroundOptions{}
+		if isDir(args[0]) {
+			o.Dir = args[0]
+		} else {
+			o.Image = args[0]
+		}
+		if len(args) > 1 {
+			o.Resolution = args[1]
+		}
+		var info BackgroundInfo
+		p, info, err = PlanBackground(o)
+		bg = &info
+	default:
+		err = fmt.Errorf("unknown action %q", name)
+	}
+	if err != nil {
+		return ActionResult{}, err
+	}
+	res := ActionResult{Plan: p, BG: bg}
+	if apply {
+		var buf bytes.Buffer
+		err := p.Execute(&buf)
+		res.Applied, res.Output = err == nil, buf.String()
+		if err != nil {
+			res.Error = err.Error()
+		}
+	}
+	return res, nil
+}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/jerredb/universalbootagent/internal/boot"
 	"github.com/jerredb/universalbootagent/internal/bootchain"
+	"github.com/jerredb/universalbootagent/internal/bootctl"
 	"github.com/jerredb/universalbootagent/internal/config"
 	"github.com/jerredb/universalbootagent/internal/disk"
 	"github.com/jerredb/universalbootagent/internal/service"
@@ -54,6 +55,8 @@ func Handler(token, runningAddr string) http.Handler {
 	mux.Handle("/api/disks", jsonHandler(func() (any, error) { return disk.List() }))
 	mux.Handle("/api/boot", jsonHandler(func() (any, error) { return boot.Detect() }))
 	mux.Handle("/api/chain", jsonHandler(func() (any, error) { return bootchain.Collect() }))
+	mux.Handle("/api/repair", jsonHandler(func() (any, error) { return bootctl.ScanRepair() }))
+	mux.HandleFunc("/api/action", actionHandler)
 	mux.HandleFunc("/api/prefs", prefsHandler(runningAddr))
 	mux.Handle("/api/service", jsonHandler(func() (any, error) {
 		st, err := service.Status()
@@ -220,4 +223,30 @@ func prefsHandler(running string) http.HandlerFunc {
 		}
 		json.NewEncoder(w).Encode(v)
 	}
+}
+
+func actionHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		json.NewEncoder(w).Encode(map[string]string{"error": "POST only"})
+		return
+	}
+	var req struct {
+		Action string   `json:"action"`
+		Args   []string `json:"args"`
+		Apply  bool     `json:"apply"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	res, err := bootctl.Action(req.Action, req.Args, req.Apply)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	json.NewEncoder(w).Encode(res)
 }

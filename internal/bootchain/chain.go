@@ -27,6 +27,17 @@ type Stage struct {
 	Next     bool     `json:"next,omitempty"`    // BootNext override
 	Entries  []Entry  `json:"entries,omitempty"`
 	Notes    []string `json:"notes,omitempty"`
+
+	Firmware  bool `json:"firmware,omitempty"`  // firmware (NVRAM) entry rather than a BCD OS entry
+	Unordered bool `json:"unordered,omitempty"` // exists but is not in the firmware BootOrder
+	Inactive  bool `json:"inactive,omitempty"`
+
+	// Repair inputs (not exposed to the UI).
+	MissingPart   bool   `json:"-"`
+	MissingLoader bool   `json:"-"`
+	Mount         string `json:"-"` // ESP mount point
+	DiskName      string `json:"-"`
+	PartNum       int    `json:"-"`
 }
 
 type Chain struct {

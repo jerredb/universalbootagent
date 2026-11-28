@@ -36,25 +36,37 @@ const views = {
   chain: ["Boot sequence", renderChain],
   disks: ["Disks", renderDisks],
   boot: ["Firmware", renderBoot],
+  repair: ["Repair", renderRepair],
+  background: ["Background", renderBackground],
   prefs: ["Preferences", renderPrefs],
 };
+let chainData = null;
 let current = location.hash.slice(1) || "chain";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const human = b => { let u=["B","KiB","MiB","GiB","TiB"],i=0; while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(1)+u[i]; };
 
-function entries(es) {
+function entries(es, grub) {
   if (!es || !es.length) return "";
   return "<ul class=entries>" + es.map(e =>
-    `<li class="${e.default?"def":""}"><span>${esc(e.title)}</span>${e.detail?` <span class=muted>(${esc(e.detail)})</span>`:""}${entries(e.sub)}</li>`).join("") + "</ul>";
+    `<li class="${e.default?"def":""}"><span>${esc(e.title)}</span>${grub?` <button data-act="grub-default" data-a="${esc(e.title)}">GRUB default</button> <button data-act="grub-once" data-a="${esc(e.title)}">Once</button> <button data-act="grub-once-reboot" data-a="${esc(e.title)}">Once + reboot</button>`:""}${e.detail?` <span class=muted>(${esc(e.detail)})</span>`:""}${entries(e.sub)}</li>`).join("") + "</ul>";
+}
+function ctl(s, i) {
+  const ord = chainData.stages.filter(x=>x.firmware && !x.unordered).map(x=>x.id);
+  const at = ord.indexOf(s.id);
+  const swap = d => { const o = ord.slice(); [o[at], o[at+d]] = [o[at+d], o[at]]; return o.join(","); };
+  const b = (act, label, a) => `<button data-act="${act}" data-a="${esc(a)}">${label}</button> `;
+  return `<div class=ctl>` + (at > 0 ? b("order","▲ Up",swap(-1)) : "") + (at >= 0 && at < ord.length-1 ? b("order","▼ Down",swap(1)) : "") +
+    (at !== 0 ? b("default","Make default",s.id) : "") + b("bootonce","Boot once",s.id) + b("bootonce-reboot","Boot once + reboot",s.id) + `</div>`;
 }
 function renderChain(d) {
+  chainData = d;
   return `<p class=muted>${esc(d.source)}</p>` + (d.notes||[]).map(n=>`<p class=muted>note: ${esc(n)}</p>`).join("") +
     d.stages.map((s,i)=>`<div class=card><h3>${i+1}. ${esc(s.title)} <span class=muted>[${esc(s.id)}]</span>
       ${i==0?'<span class=tag>DEFAULT</span>':''}${s.next?'<span class=tag>BootNext</span>':''}${s.current?'<span class=tag>booted now</span>':''}</h3>
       ${s.loader?`<div><code>${esc(s.loader)}</code> <span class=muted>${esc(s.kind)}</span></div>`:""}
       ${s.location?`<div class=muted>on ${esc(s.location)}</div>`:""}
       ${(s.notes||[]).map(n=>`<div class=muted>⚠ ${esc(n)}</div>`).join("")}
-      ${entries(s.entries)}</div>`).join("");
+      ${s.firmware?ctl(s,i):""}${entries(s.entries, /grub/.test(s.kind||""))}</div>`).join("");
 }
 function renderDisks(ds) {
   return ds.map(d=>`<div class=card><h3>${esc(d.name)} <span class=muted>${esc(d.model)} · ${human(d.sizeBytes)} · ${esc(d.scheme)}</span>${d.removable?'<span class="tag warn">removable</span>':''}</h3>
@@ -64,6 +76,16 @@ function renderDisks(ds) {
 function renderBoot(b) {
   return `<div class=card><p>Firmware mode: <b>${esc(b.firmwareMode)}</b></p><p>Secure Boot: <b>${esc(b.secureBoot)}</b></p>${b.note?`<p class=muted>${esc(b.note)}</p>`:""}</div>
     ${b.raw?`<h3>${esc(b.rawSource)}</h3><pre>${esc(b.raw)}</pre>`:""}`;
+}
+function renderRepair(fs) {
+  if (!fs || !fs.length) return "<p>No problems found.</p>";
+  return fs.map(f=>`<div class=card><h3>${f.id}. ${esc(f.title)} <span class="tag ${f.severity=="info"?"":"warn"}">${esc(f.severity)}</span>${f.safe?'<span class=tag>safe fix</span>':''}</h3>
+    ${f.detail?`<div class=muted>${esc(f.detail)}</div>`:""}
+    ${f.fix?`<button data-act="repair-fix" data-a="${f.id}">Preview fix…</button>`:'<span class=muted>no automatic fix</span>'}</div>`).join("");
+}
+function renderBackground() {
+  return `<div class=card><p>Choose a directory of images (or one image file). The best image for this display is picked, scaled to the native resolution, and GRUB colours are derived from it.</p>
+    <p><input id=bgpath size=50 placeholder="/path/to/images or /path/to/image.png"> <input id=bgres size=10 placeholder="auto (WxH)"> <button id=bggo>Preview…</button></p></div>`;
 }
 function renderPrefs(p) {
   return `<div class=card><table>${Object.entries(p).map(([k,v])=>`<tr><td><code>${esc(k)}</code><td>${esc(v)}</tr>`).join("")}</table>
@@ -75,6 +97,8 @@ async function load() {
   const main = document.getElementById("main");
   main.textContent = "Loading…";
   try {
+    if (current == "background") { main.innerHTML = `<h2>${title}</h2>` + render(); return; }
+    if (current == "chain") chainData = null;
     const r = await fetch("/api/" + current);
     const d = await r.json();
     main.innerHTML = r.ok ? `<h2>${title}</h2>` + render(d) : `<p class=err>${esc(d.error || r.statusText)}</p>`;
@@ -83,6 +107,40 @@ async function load() {
 function nav() {
   document.getElementById("nav").innerHTML = Object.entries(views).map(([k,[t]])=>`<button data-k=${k} class="${k==current?"on":""}">${t}</button>`).join(" ");
 }
+async function post(url, body) {
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json","X-UBAgent":"1"}, body:JSON.stringify(body)});
+  return [r.ok, await r.json()];
+}
+function modal(html) {
+  let m = document.getElementById("modal");
+  if (!m) { m = document.createElement("div"); m.id = "modal"; document.body.appendChild(m); }
+  m.innerHTML = `<div class=card style="max-width:760px;margin:4rem auto;background:var(--bg,#0d1117);border:1px solid #888">${html}</div>`;
+  m.style.cssText = "position:fixed;inset:0;background:#000a;overflow:auto;z-index:9";
+  return m;
+}
+const closeModal = () => { const m = document.getElementById("modal"); if (m) m.remove(); };
+async function act(action, args) {
+  const [ok, d] = await post("/api/action", {action, args, apply:false});
+  if (!ok) { modal(`<p class=err>${esc(d.error)}</p><button id=mc>Close</button>`).querySelector("#mc").onclick = closeModal; return; }
+  const p = d.plan;
+  const bg = d.background ? `<p class=muted>Resolution ${esc(d.background.resolution)} (${esc(d.background.source)}); image <code>${esc(d.background.chosen)}</code>; colours ${esc(d.background.palette.normal)} / ${esc(d.background.palette.highlight)}</p>` +
+    (d.background.ranking||[]).map(c=>`<div class=muted>${c.score} ${esc(c.path)} ${esc((c.reasons||[]).join("; "))}</div>`).join("") : "";
+  const m = modal(`<h3>${esc(p.title)}</h3>${(p.warnings||[]).map(w=>`<p class=err>⚠ ${esc(w)}</p>`).join("")}${p.destructive?'<p class=err>This is destructive (reboot or removal).</p>':""}${bg}
+    <ol>${p.steps.map(s=>`<li>${esc(s.desc)}${s.cmd?`<br><code>${esc(s.cmd.join(" "))}</code>`:""}</li>`).join("")}</ol>
+    <button id=mapply>Apply</button> <button id=mc>Cancel</button><pre id=mout></pre>`);
+  m.querySelector("#mc").onclick = closeModal;
+  m.querySelector("#mapply").onclick = async () => {
+    m.querySelector("#mapply").disabled = true;
+    const [ok2, r] = await post("/api/action", {action, args, apply:true});
+    m.querySelector("#mout").textContent = ok2 ? (r.error ? "FAILED: " + r.error + "\n" : "Done.\n") + (r.output||"") : r.error;
+    load();
+  };
+}
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.dataset && t.dataset.act) act(t.dataset.act, t.dataset.act == "order" ? t.dataset.a.split(",") : [t.dataset.a]);
+  if (t.id == "bggo") { const a = [document.getElementById("bgpath").value]; const r = document.getElementById("bgres").value; if (r) a.push(r); act("background", a); }
+});
 document.getElementById("nav").onclick = e => { const k = e.target.dataset.k; if (k) { current = k; location.hash = k; nav(); load(); } };
 document.getElementById("refresh").onclick = load;
 nav(); load();

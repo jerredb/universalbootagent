@@ -65,7 +65,7 @@ func FromBcdedit(s string) Chain {
 	for _, b := range blocks {
 		if strings.HasPrefix(b.Header, "Firmware Application") {
 			st := Stage{ID: first(b.Fields["identifier"]), Title: first(b.Fields["description"]),
-				Loader: first(b.Fields["path"]), Kind: Classify(first(b.Fields["path"]))}
+				Loader: first(b.Fields["path"]), Kind: Classify(first(b.Fields["path"])), Firmware: true}
 			st.Notes = append(st.Notes, "firmware boot option")
 			c.Stages = append(c.Stages, st)
 		}

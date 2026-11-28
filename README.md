@@ -24,3 +24,20 @@ Add a capability by registering a `command.Command` in `cmd/ubagent/main.go`; ke
 - `ubagent prefs` lists preferences: `web.enabled`, `web.addr`, `web.service`.
 - The **Preferences** tab fully manages the client: toggle `web.enabled`, install/remove the background service, change the listen address and rotate the access token (address/token changes apply after a restart; service install needs root/admin). State-changing requests require same-origin JSON with an `X-UBAgent` header, and loopback listeners reject non-loopback `Host` headers.
 - Loopback-only by default. Binding another address requires the generated token (printed in the URL).
+
+## Controlling the boot setup
+
+All changing commands are **dry runs** unless `--apply` is given (needs root/Administrator).
+A backup of the firmware/BCD config (or `/etc/default/grub`) is saved under the config dir `backups/` first.
+
+| Command | Purpose |
+|---|---|
+| `ubagent order 0001,0003` | Set firmware boot order |
+| `ubagent default 0003` | Make an entry the default |
+| `ubagent bootonce 0003 [--reboot]` | Boot an entry once (BootNext / bootsequence), optionally reboot now |
+| `ubagent grub default\|once <entry> [--reboot]`, `grub regen` | GRUB menu default / one-time entry (enables `GRUB_DEFAULT=saved` in an `ubagent managed` block) |
+| `ubagent repair [--safe \| --fix N,M]` | Detect dangling/missing/orphaned entries and missing grub.cfg; preview or apply fixes |
+| `ubagent background --dir D [--resolution WxH]` | Pick the best-suited image (aspect, size, low busyness), scale it to the display, derive readable GRUB colours and set `GRUB_GFXMODE` |
+
+The web UI exposes the same operations (reorder buttons, Make default, Boot once, Repair and Background tabs), each with a preview and explicit Apply.
+Linux/GRUB/efibootmgr paths are tested; Windows (bcdedit) paths and automatic repair are not yet verified/implemented.

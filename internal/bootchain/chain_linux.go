@@ -40,18 +40,21 @@ func collect() (Chain, error) {
 
 	for _, e := range info.Ordered() {
 		s := Stage{ID: "Boot" + e.ID, Title: e.Title, Loader: e.Loader, Kind: Classify(e.Loader),
-			Current: e.ID == info.Current, Next: e.ID == info.Next}
+			Current: e.ID == info.Current, Next: e.ID == info.Next, Firmware: true, Inactive: !e.Active, PartNum: e.PartNum}
 		if !e.Active {
 			s.Notes = append(s.Notes, "entry is inactive")
 		}
 		if _, inOrder := indexOf(info.Order, e.ID); !inOrder {
+			s.Unordered = true
 			s.Notes = append(s.Notes, "not in BootOrder (only reachable via the firmware boot menu)")
 		}
 		mount := ""
 		if p, ok := parts[e.PartGUID]; ok {
 			s.Location = fmt.Sprintf("%s (%s, partition %d)", p.part.Name, p.disk, e.PartNum)
 			mount = p.part.MountPoint
+			s.Mount, s.DiskName = mount, p.disk
 		} else if e.PartGUID != "" {
+			s.MissingPart = true
 			s.Location = fmt.Sprintf("partition %d GUID %s (not found locally; removable/absent?)", e.PartNum, e.PartGUID)
 			s.Notes = append(s.Notes, "target partition not present - this entry cannot boot right now")
 		}
@@ -59,6 +62,7 @@ func collect() (Chain, error) {
 			file := filepath.Join(mount, strings.ReplaceAll(e.Loader, `\`, "/"))
 			if _, err := os.Stat(file); err != nil {
 				if !fileExistsFold(file) {
+					s.MissingLoader = true
 					s.Notes = append(s.Notes, "loader file missing on ESP: "+file)
 				}
 			} else {

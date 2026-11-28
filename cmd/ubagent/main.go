@@ -13,6 +13,7 @@ import (
 
 	"github.com/jerredb/universalbootagent/internal/boot"
 	"github.com/jerredb/universalbootagent/internal/bootchain"
+	"github.com/jerredb/universalbootagent/internal/bootctl"
 	"github.com/jerredb/universalbootagent/internal/command"
 	"github.com/jerredb/universalbootagent/internal/config"
 	"github.com/jerredb/universalbootagent/internal/disk"
@@ -28,6 +29,9 @@ func main() {
 	r.Register(command.Command{Name: "serve", Short: "Run the web UI in the foreground (used by the service)", Run: serve})
 	r.Register(command.Command{Name: "ui", Short: "Open the web UI while this client runs", Run: ui})
 	r.Register(command.Command{Name: "prefs", Short: "View/change preferences (prefs set web.service true)", Run: config.Run(service.Apply)})
+	for _, c := range bootctl.Commands() {
+		r.Register(c)
+	}
 	r.Register(command.Command{Name: "service", Short: "Enable/disable the web UI background service", Run: service.Run})
 	if err := r.Dispatch(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
