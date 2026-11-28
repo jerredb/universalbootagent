@@ -3,6 +3,7 @@ package web
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -122,6 +123,9 @@ func registerFleet(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
+		if pw := str(b, "password"); pw != "" {
+			fleet.SetPassword(str(b, "user")+"@"+fleet.HostOnly(str(b, "addr")), pw)
+		}
 		res := bootctl.ActionResult{Plan: p}
 		if apply, _ := b["apply"].(bool); apply {
 			var sb strings.Builder
@@ -129,6 +133,7 @@ func registerFleet(mux *http.ServeMux) {
 			res.Applied, res.Output = err == nil, sb.String()
 			if err != nil {
 				res.Error = err.Error()
+				res.NeedPassword = errors.Is(err, fleet.ErrPasswordRequired)
 			}
 		}
 		return res, nil

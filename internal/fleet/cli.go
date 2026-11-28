@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/jerredb/universalbootagent/internal/command"
 )
@@ -76,6 +77,9 @@ func run(args []string, out io.Writer) error {
 	case "deploy":
 		if len(pos) != 1 || *user == "" {
 			return fmt.Errorf("usage: fleet deploy <host[:port]> --user <ssh user> [--apply]")
+		}
+		if pw := os.Getenv("UBAGENT_SSH_PASSWORD"); pw != "" {
+			SetPassword(*user+"@"+hostOnly(pos[0]), pw)
 		}
 		p, err := PlanDeploy(pos[0], *user)
 		if err != nil {

@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,7 +13,7 @@ import (
 	"github.com/jerredb/universalbootagent/internal/bootctl"
 )
 
-var sshOpts = []string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=8"}
+func HostOnly(addr string) string { return hostOnly(addr) }
 
 func hostOnly(addr string) string {
 	h := addr
@@ -61,15 +62,19 @@ func PlanDeploy(addr, user string) (bootctl.Plan, error) {
 	var bin string
 	arch := ""
 	sshRun := func(script string) (string, error) {
-		b, err := exec.Command("ssh", append(append([]string{}, sshOpts...), target, script)...).CombinedOutput()
-		if err != nil {
-			return string(b), fmt.Errorf("ssh %s: %w: %s", target, err, strings.TrimSpace(string(b)))
+		o, err := sshCmd(target, "ssh", []string{target, script}, "")
+		if errors.Is(err, ErrPasswordRequired) {
+			return o, err
 		}
-		return string(b), nil
+		if err != nil {
+			return o, fmt.Errorf("ssh %s: %w: %s", target, err, strings.TrimSpace(o))
+		}
+		return o, nil
 	}
-	const sudo = `S=""; [ "$(id -u)" = 0 ] || S="sudo -n"; `
+	// With a cached password the first stdin line is it: prime sudo once, then use sudo -n.
+	const sudo = `S=""; if [ "$(id -u)" != 0 ]; then S="sudo -n"; sudo -n true 2>/dev/null || sudo -S -p '' -v || exit 1; fi; `
 	steps := []bootctl.Step{
-		{Desc: "Check the remote platform (needs SSH key login)", Cmd: []string{"ssh", target, "uname -sm"}, Do: func() error {
+		{Desc: "Check the remote platform (SSH key login, or the root password if that fails)", Cmd: []string{"ssh", target, "uname -sm"}, Do: func() error {
 			o, err := sshRun("uname -sm")
 			if err != nil {
 				return err
@@ -83,9 +88,12 @@ func PlanDeploy(addr, user string) (bootctl.Plan, error) {
 			return err
 		}},
 		{Desc: "Copy the agent binary to " + host + ":/tmp/ubagent.new", Cmd: []string{"scp", "<ubagent binary>", target + ":/tmp/ubagent.new"}, Do: func() error {
-			b, err := exec.Command("scp", append(append([]string{}, sshOpts...), bin, target+":/tmp/ubagent.new")...).CombinedOutput()
+			o, err := sshCmd(target, "scp", []string{bin, target + ":/tmp/ubagent.new"}, "")
+			if errors.Is(err, ErrPasswordRequired) {
+				return err
+			}
 			if err != nil {
-				return fmt.Errorf("scp: %w: %s", err, strings.TrimSpace(string(b)))
+				return fmt.Errorf("scp: %w: %s", err, strings.TrimSpace(o))
 			}
 			return nil
 		}},
@@ -115,5 +123,5 @@ func PlanDeploy(addr, user string) (bootctl.Plan, error) {
 		}},
 	}
 	return bootctl.Plan{Title: "Deploy ubagent to " + target, Steps: steps,
-		Warnings: []string{"needs SSH key login and root or passwordless sudo on the target; the agent will listen on 0.0.0.0:" + port + " protected by a generated fleet key"}}, nil
+		Warnings: []string{"uses SSH key login, falling back to a password (kept in memory until the service stops); needs root or sudo on the target; the agent will listen on 0.0.0.0:" + port + " protected by a generated fleet key"}}, nil
 }

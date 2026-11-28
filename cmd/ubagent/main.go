@@ -23,6 +23,9 @@ import (
 )
 
 func main() {
+	if fleet.AskpassMain() {
+		return
+	}
 	r := command.NewRegistry()
 	r.Register(command.Command{Name: "disks", Short: "List disks and partitions (--json for JSON)", Run: disk.Run})
 	r.Register(command.Command{Name: "boot", Short: "Show firmware mode, Secure Boot and boot entries", Run: boot.Run})

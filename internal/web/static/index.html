@@ -126,7 +126,7 @@ async function act(action, args, onDone, custom) {
   const m = openModal({
     title: p.title,
     body: `${(p.warnings||[]).map(w=>`<p class=err>⚠ ${esc(w)}</p>`).join("")}${p.destructive?'<p class=err><b>This is destructive (reboot or removal).</b></p>':""}${bgHtml}
-      <ol>${p.steps.map(s=>`<li>${esc(s.desc)}${s.cmd?`<br><code>${esc(s.cmd.join(" "))}</code>`:""}</li>`).join("")}</ol><pre id=out hidden></pre>`,
+      <ol>${p.steps.map(s=>`<li>${esc(s.desc)}${s.cmd?`<br><code>${esc(s.cmd.join(" "))}</code>`:""}</li>`).join("")}</ol><pre id=out hidden></pre><div id=pwbox hidden class=field><label class=l>SSH password</label><input type=password id=pw autocomplete=off placeholder="root password (kept in memory until the service stops)"></div>`,
     footer: `<button id=cancel>Cancel</button><button id=apply class="${p.destructive?"danger":"primary"}">Apply</button>`,
     onClose: () => { if (applied && onDone) onDone(); },
   });
@@ -134,8 +134,10 @@ async function act(action, args, onDone, custom) {
   m.$("#cancel").onclick = m.close;
   m.$("#apply").onclick = async () => {
     const b = m.$("#apply"); b.disabled = true; b.textContent = "Applying…";
+    custom && (custom.password = m.$("#pw").value);
     const [ok2, r] = await call(true);
     const out = m.$("#out"); out.hidden = false;
+    if (ok2 && r.needPassword) { out.textContent = "Key login failed. Enter the password and press Apply again.\n" + (r.output||""); m.$("#pwbox").hidden = false; m.$("#pw").focus(); b.disabled = false; b.textContent = "Apply"; return; }
     out.textContent = ok2 ? (r.error ? "FAILED: " + r.error + "\n" : "Done.\n") + (r.output||"") : r.error;
     applied = ok2 && !r.error; b.remove(); m.$("#cancel").textContent = "Close";
     if (applied) load();
@@ -495,7 +497,8 @@ function afterFleet() {
   const say = (m, bad) => { $("#f_msg").innerHTML = `<div class="${bad?"err":"okc"}">${esc(m)}</div>`; fleetMsg = $("#f_msg").innerHTML; };
   const deploy = ip => {
     const user = prompt("SSH user for " + ip, "root"); if (!user) return;
-    act("fleet-deploy", null, load, {url: "/api/fleet/deploy", body: apply => ({addr: ip, user, apply})});
+    const cur = {url: "/api/fleet/deploy", body: apply => ({addr: ip, user, apply, password: cur.password || ""})};
+    act("fleet-deploy", null, load, cur);
   };
   main.onclick = async e => {
     const t = e.target.closest("button"); if (!t) return;

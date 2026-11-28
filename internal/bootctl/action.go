@@ -8,11 +8,13 @@ import (
 
 // ActionResult is returned to API callers: the plan, and on apply the output.
 type ActionResult struct {
-	Plan    Plan            `json:"plan"`
-	Applied bool            `json:"applied"`
-	Output  string          `json:"output,omitempty"`
-	Error   string          `json:"error,omitempty"`
-	BG      *BackgroundInfo `json:"background,omitempty"`
+	Plan    Plan   `json:"plan"`
+	Applied bool   `json:"applied"`
+	Output  string `json:"output,omitempty"`
+	Error   string `json:"error,omitempty"`
+	// NeedPassword asks the UI to prompt for an SSH password and retry.
+	NeedPassword bool            `json:"needPassword,omitempty"`
+	BG           *BackgroundInfo `json:"background,omitempty"`
 }
 
 // Action builds the plan for a named operation and, when apply is true, runs it.
