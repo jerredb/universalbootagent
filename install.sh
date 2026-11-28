@@ -3,6 +3,9 @@
 #
 #   sudo ./install.sh [--prefix /usr/local] [--service] [--no-deps] [--uninstall]
 #
+#   Remote: curl -fsSL <raw install.sh url> | sudo bash -s -- --service
+#          (UBAGENT_REPO / UBAGENT_REF override the clone source)
+#
 #   --service    also enable the web UI as a background service (systemd)
 #   --no-deps    skip installing system packages
 #   --uninstall  remove the service and binary (config/backups are kept)
@@ -13,6 +16,8 @@ SERVICE=0
 DEPS=1
 UNINSTALL=0
 MIN_GO="1.22"
+REPO="${UBAGENT_REPO:-https://github.com/jerredb/universalbootagent.git}"
+REF="${UBAGENT_REF:-main}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -20,7 +25,7 @@ while [ $# -gt 0 ]; do
     --service) SERVICE=1 ;;
     --no-deps) DEPS=0 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -32,7 +37,7 @@ die() { echo "error: $*" >&2; exit 1; }
 [ "$(uname -s)" = Linux ] || die "this script is for Linux; on Windows run: go build -o ubagent.exe ./cmd/ubagent"
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo ./install.sh)"
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
 BIN="$PREFIX/bin/ubagent"
 
 if [ "$UNINSTALL" -eq 1 ]; then
@@ -104,6 +109,13 @@ say "Using $(go version)"
 
 # ---- build (web UI is embedded in the binary) ------------------------------
 say "Building ubagent"
+if [ ! -f "$HERE/go.mod" ] || [ ! -d "$HERE/cmd/ubagent" ]; then
+  # run via "curl | bash": fetch the source
+  SRC="$(mktemp -d)"; trap 'rm -rf "$SRC"' EXIT
+  say "Cloning $REPO ($REF)"
+  git clone -q --depth 1 --branch "$REF" "$REPO" "$SRC" || die "clone failed (private repo? clone it manually and run ./install.sh)"
+  HERE="$SRC"
+fi
 cd "$HERE"
 go vet ./... >/dev/null
 go test ./... >/dev/null
