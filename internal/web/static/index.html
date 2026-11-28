@@ -222,7 +222,24 @@ const chainActions = {
   reboot: () => act("bootonce-reboot", [[...picked][0]]),
 };
 rules.reboot = rules.once;
+rules.check = () => null;
+chainActions.check = () => checkEntries([...picked]);
 
+async function checkEntries(ids) {
+  const m = openModal({title: ids.length ? `Check ${ids.length} entr${ids.length > 1 ? "ies" : "y"}` : "Check all entries", wide: true, body: "<p>Checking…</p>", footer: "<button id=c>Close</button>"});
+  m.$("#c").onclick = m.close;
+  const [ok, d] = await api("/api/check" + (ids.length ? "?ids=" + encodeURIComponent(ids.join(",")) : ""));
+  const body = m.$(".bd");
+  if (!ok) { body.innerHTML = `<p class=err>${esc(d.error)}</p>`; return; }
+  const cls = {error: "bad", warning: "warn", info: "grey", ok: "ok"};
+  body.innerHTML = d.map(e => `<div class=card><h3>${esc(e.id)} ${esc(e.title)} <span class="tag ${cls[e.status]}">${esc(e.status)}</span></h3>` +
+    e.items.map((i, n) => `<div class=field><span class="tag ${cls[i.severity]}">${esc(i.severity)}</span> ${esc(i.message)}${i.suggestion ? `<div class=muted>→ ${esc(i.suggestion)}</div>` : ""}${i.fixAction ? `<button data-fa="${e.id}:${n}">${esc(i.fixLabel || "Fix")}</button>` : ""}</div>`).join("") + `</div>`).join("");
+  body.onclick = ev => {
+    const b = ev.target.closest("[data-fa]"); if (!b) return;
+    const [id, n] = b.dataset.fa.split(":"), it = d.find(x => x.id === id).items[+n];
+    act(it.fixAction, it.fixArgs, () => { m.close(); checkEntries(ids); });
+  };
+}
 function syncChain() {
   document.querySelectorAll("[data-sel]").forEach(c => { c.checked = picked.has(c.dataset.sel); c.closest("tr").classList.toggle("sel", c.checked); });
   const bs = $("#tb"); if (!bs) return;
@@ -252,6 +269,7 @@ function renderChain(d) {
       <button data-r=up>▲ Move up</button><button data-r=down>▼ Move down</button>
       <button data-r=def class=primary>★ Make default</button>
       <button data-r=once>⏭ Boot once</button><button data-r=reboot class=danger>⏻ Boot once + reboot</button>
+      <button data-r=check title="Check the ticked entries (all when none are ticked) and suggest fixes">🔍 Check entries</button>
       <span class=sep></span><button data-n=netboot title="One-time PXE/HTTP boot, e.g. into iVentoy">🌐 Network boot once</button><button data-n=netboot-reboot class=danger>🌐 Network boot + reboot</button><button data-n=netboot-default title="Make network boot the firmware default">🌐 Network default</button>
       <span class=sp></span><span class=count id=cnt></span></div>
     <div class=card style="padding:0;overflow:auto"><table class=seq>${head}${ord.map((s,i)=>stageRow(s,i+1)).join("")}${rest.length?`<tr><th colspan=6 style="padding-top:1rem">Other entries</th></tr>${rest.map(s=>stageRow(s,"")).join("")}`:""}</table></div>

@@ -40,7 +40,7 @@ func collect() (Chain, error) {
 
 	for _, e := range info.Ordered() {
 		s := Stage{ID: "Boot" + e.ID, Title: e.Title, Loader: e.Loader, Kind: Classify(e.Loader),
-			Current: e.ID == info.Current, Next: e.ID == info.Next, Firmware: true, Inactive: !e.Active, PartNum: e.PartNum}
+			Current: e.ID == info.Current, Next: e.ID == info.Next, Firmware: true, Inactive: !e.Active, PartNum: e.PartNum, PartGUID: e.PartGUID}
 		if !e.Active {
 			s.Notes = append(s.Notes, "entry is inactive")
 		}

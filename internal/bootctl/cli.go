@@ -37,6 +37,22 @@ func Commands() []command.Command {
 		}, func(a []string, fs *flag.FlagSet) (Plan, error) {
 			return PlanNetBoot(fs.Lookup("default").Value.String() == "true", fs.Lookup("reboot").Value.String() == "true")
 		})},
+		{Name: "check", Short: "Check firmware boot entries and suggest fixes: check [id ...]", Run: func(a []string, out io.Writer) error {
+			r, err := CheckEntries(a)
+			if err != nil {
+				return err
+			}
+			for _, e := range r {
+				fmt.Fprintf(out, "%s %s [%s]\n", e.ID, e.Title, e.Status)
+				for _, i := range e.Items {
+					fmt.Fprintf(out, "  %-7s %s\n", i.Severity, i.Message)
+					if i.Suggestion != "" {
+						fmt.Fprintf(out, "          -> %s\n", i.Suggestion)
+					}
+				}
+			}
+			return nil
+		}},
 		{Name: "grub", Short: "GRUB menu: grub default|once <entry> [--reboot], grub regen [--apply]", Run: wrapFlags("grub", func(fs *flag.FlagSet) { fs.Bool("reboot", false, "reboot immediately") }, func(a []string, fs *flag.FlagSet) (Plan, error) {
 			if len(a) == 0 {
 				return Plan{}, fmt.Errorf("usage: grub default <entry> | once <entry> | regen")

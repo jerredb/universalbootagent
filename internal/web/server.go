@@ -46,6 +46,13 @@ func Handler(runningAddr string) http.Handler {
 		st, err := bootctl.GrubSettings()
 		return map[string]any{"settings": st, "colors": bootctl.GrubColors}, err
 	}))
+	mux.HandleFunc("/api/check", func(w http.ResponseWriter, r *http.Request) {
+		var ids []string
+		if q := r.URL.Query().Get("ids"); q != "" {
+			ids = strings.Split(q, ",")
+		}
+		jsonHandler(func() (any, error) { return bootctl.CheckEntries(ids) })(w, r)
+	})
 	mux.HandleFunc("/api/action", actionHandler)
 	mux.HandleFunc("/api/fs", fsHandler)
 	mux.HandleFunc("/api/stat", statHandler)

@@ -53,3 +53,7 @@ Linux/GRUB/efibootmgr paths are tested; Windows (bcdedit) paths and automatic re
 ## Network boot (PXE / HTTP)
 
 On the Boot sequence tab, *Network boot once / + reboot / default* point the firmware at its PXE/HTTP entry (e.g. to boot into an iVentoy or other PXE server on your LAN). CLI: `ubagent netboot [--default] [--reboot] [--apply]`. The firmware must already have a network entry; the agent does not run a PXE server itself.
+
+## Check entries
+
+*Check entries* on the Boot sequence tab (or `ubagent check [id ...]`) inspects the ticked firmware entries, or all when none are ticked: missing partitions/loaders, inactive or duplicate entries, shim without GRUB, and GRUB stubs whose `grub.cfg` is missing or names a filesystem UUID that no longer exists (the cause of "ends up in the GRUB command line"). Needs root to read unmounted EFI partitions. Where a matching Linux install is found, a one-click fix repoints/creates the stub (backup first).

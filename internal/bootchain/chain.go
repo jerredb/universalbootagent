@@ -33,6 +33,7 @@ type Stage struct {
 	Inactive  bool `json:"inactive,omitempty"`
 
 	// Repair inputs (not exposed to the UI).
+	PartGUID      string `json:"-"`
 	MissingPart   bool   `json:"-"`
 	MissingLoader bool   `json:"-"`
 	Mount         string `json:"-"` // ESP mount point
