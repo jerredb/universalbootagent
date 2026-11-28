@@ -8,11 +8,11 @@ import (
 )
 
 type Info struct {
-	FirmwareMode string // "uefi", "bios" or "unknown"
-	SecureBoot   string // "enabled", "disabled" or "unknown"
-	Raw          string // raw output of the platform boot-entry tool
-	RawSource    string
-	Note         string
+	FirmwareMode string `json:"firmwareMode"`  // "uefi", "bios" or "unknown"
+	SecureBoot   string `json:"secureBoot"`    // "enabled", "disabled" or "unknown"
+	Raw          string `json:"raw,omitempty"` // raw output of the platform boot-entry tool
+	RawSource    string `json:"rawSource,omitempty"`
+	Note         string `json:"note,omitempty"`
 }
 
 // Detect gathers boot information for the current platform.

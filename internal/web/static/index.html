@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Universal Boot Agent</title>
+<style>
+  :root { color-scheme: light dark; --b:#8884; --accent:#2f81f7; }
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 0; }
+  header { padding: .8rem 1.2rem; border-bottom: 1px solid var(--b); display:flex; gap:1rem; align-items:center; }
+  header h1 { font-size: 1.1rem; margin: 0; flex: 1; }
+  nav button { font: inherit; padding: .3rem .8rem; border: 1px solid var(--b); background: none; color: inherit; cursor: pointer; }
+  nav button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  main { padding: 1.2rem; max-width: 1000px; }
+  .card { border: 1px solid var(--b); border-radius: 6px; padding: .7rem 1rem; margin-bottom: .8rem; }
+  .card h3 { margin: 0 0 .3rem; font-size: 1rem; }
+  .tag { font-size: .75rem; padding: 0 .4rem; border-radius: 3px; background: var(--accent); color:#fff; margin-left:.4rem; }
+  .tag.warn { background: #d29922; }
+  .muted { opacity: .7; } code { font-family: ui-monospace, monospace; }
+  ul.entries { list-style: none; padding-left: 1rem; margin: .3rem 0; }
+  li.def > span { font-weight: 600; } li.def > span::before { content: "★ "; color: var(--accent); }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align:left; padding: .2rem .6rem; border-bottom: 1px solid var(--b); }
+  pre { overflow: auto; background: #8881; padding: .6rem; }
+  .err { color: #f85149; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Universal Boot Agent</h1>
+  <nav id="nav"></nav>
+  <button id="refresh" title="Reload">⟳</button>
+</header>
+<main id="main">Loading…</main>
+<script>
+const views = {
+  chain: ["Boot sequence", renderChain],
+  disks: ["Disks", renderDisks],
+  boot: ["Firmware", renderBoot],
+  prefs: ["Preferences", renderPrefs],
+};
+let current = location.hash.slice(1) || "chain";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const human = b => { let u=["B","KiB","MiB","GiB","TiB"],i=0; while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(1)+u[i]; };
+
+function entries(es) {
+  if (!es || !es.length) return "";
+  return "<ul class=entries>" + es.map(e =>
+    `<li class="${e.default?"def":""}"><span>${esc(e.title)}</span>${e.detail?` <span class=muted>(${esc(e.detail)})</span>`:""}${entries(e.sub)}</li>`).join("") + "</ul>";
+}
+function renderChain(d) {
+  return `<p class=muted>${esc(d.source)}</p>` + (d.notes||[]).map(n=>`<p class=muted>note: ${esc(n)}</p>`).join("") +
+    d.stages.map((s,i)=>`<div class=card><h3>${i+1}. ${esc(s.title)} <span class=muted>[${esc(s.id)}]</span>
+      ${i==0?'<span class=tag>DEFAULT</span>':''}${s.next?'<span class=tag>BootNext</span>':''}${s.current?'<span class=tag>booted now</span>':''}</h3>
+      ${s.loader?`<div><code>${esc(s.loader)}</code> <span class=muted>${esc(s.kind)}</span></div>`:""}
+      ${s.location?`<div class=muted>on ${esc(s.location)}</div>`:""}
+      ${(s.notes||[]).map(n=>`<div class=muted>⚠ ${esc(n)}</div>`).join("")}
+      ${entries(s.entries)}</div>`).join("");
+}
+function renderDisks(ds) {
+  return ds.map(d=>`<div class=card><h3>${esc(d.name)} <span class=muted>${esc(d.model)} · ${human(d.sizeBytes)} · ${esc(d.scheme)}</span>${d.removable?'<span class="tag warn">removable</span>':''}</h3>
+    <table><tr><th>Partition<th>Size<th>FS<th>Label<th>Mount</tr>
+    ${(d.partitions||[]).map(p=>`<tr><td>${esc(p.name)}${p.isEsp?'<span class=tag>ESP</span>':''}<td>${human(p.sizeBytes)}<td>${esc(p.fsType)}<td>${esc(p.label)}<td>${esc(p.mountPoint)}</tr>`).join("")}</table></div>`).join("");
+}
+function renderBoot(b) {
+  return `<div class=card><p>Firmware mode: <b>${esc(b.firmwareMode)}</b></p><p>Secure Boot: <b>${esc(b.secureBoot)}</b></p>${b.note?`<p class=muted>${esc(b.note)}</p>`:""}</div>
+    ${b.raw?`<h3>${esc(b.rawSource)}</h3><pre>${esc(b.raw)}</pre>`:""}`;
+}
+function renderPrefs(p) {
+  return `<div class=card><table>${Object.entries(p).map(([k,v])=>`<tr><td><code>${esc(k)}</code><td>${esc(v)}</tr>`).join("")}</table>
+    <p class=muted>Change with <code>ubagent prefs set &lt;key&gt; &lt;value&gt;</code>. Setting <code>web.service true</code> installs the web UI as a background service.</p></div>`;
+}
+
+async function load() {
+  const [title, render] = views[current] || views.chain;
+  const main = document.getElementById("main");
+  main.textContent = "Loading…";
+  try {
+    const r = await fetch("/api/" + current);
+    const d = await r.json();
+    main.innerHTML = r.ok ? `<h2>${title}</h2>` + render(d) : `<p class=err>${esc(d.error || r.statusText)}</p>`;
+  } catch (e) { main.innerHTML = `<p class=err>${esc(e)}</p>`; }
+}
+function nav() {
+  document.getElementById("nav").innerHTML = Object.entries(views).map(([k,[t]])=>`<button data-k=${k} class="${k==current?"on":""}">${t}</button>`).join(" ");
+}
+document.getElementById("nav").onclick = e => { const k = e.target.dataset.k; if (k) { current = k; location.hash = k; nav(); load(); } };
+document.getElementById("refresh").onclick = load;
+nav(); load();
+</script>
+</body>
+</html>

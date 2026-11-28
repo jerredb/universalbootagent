@@ -14,6 +14,7 @@ type Partition struct {
 	FSType     string `json:"fsType,omitempty"`
 	Label      string `json:"label,omitempty"`
 	PartType   string `json:"partType,omitempty"` // GPT type GUID / MBR type
+	PartUUID   string `json:"partUuid,omitempty"`
 	MountPoint string `json:"mountPoint,omitempty"`
 	IsESP      bool   `json:"isEsp,omitempty"`
 }

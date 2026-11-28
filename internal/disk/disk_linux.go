@@ -17,13 +17,14 @@ type lsblkNode struct {
 	FSType     string      `json:"fstype"`
 	Label      string      `json:"label"`
 	PartType   string      `json:"parttype"`
+	PartUUID   string      `json:"partuuid"`
 	MountPoint string      `json:"mountpoint"`
 	Children   []lsblkNode `json:"children"`
 }
 
 func list() ([]Disk, error) {
 	out, err := runOutput("lsblk", "-J", "-b", "-o",
-		"NAME,MODEL,SIZE,TYPE,PTTYPE,RM,FSTYPE,LABEL,PARTTYPE,MOUNTPOINT")
+		"NAME,MODEL,SIZE,TYPE,PTTYPE,RM,FSTYPE,LABEL,PARTTYPE,PARTUUID,MOUNTPOINT")
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +44,7 @@ func list() ([]Disk, error) {
 		for _, c := range n.Children {
 			d.Partitions = append(d.Partitions, Partition{
 				Name: "/dev/" + c.Name, SizeBytes: c.Size, FSType: c.FSType, Label: c.Label,
-				PartType: c.PartType, MountPoint: c.MountPoint,
+				PartType: c.PartType, PartUUID: c.PartUUID, MountPoint: c.MountPoint,
 				IsESP: strings.EqualFold(c.PartType, espGUID),
 			})
 		}
