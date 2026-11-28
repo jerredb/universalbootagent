@@ -474,10 +474,10 @@ function afterPrefs() {
 
 
 /* ---------- fleet manager ---------- */
-let fleetHosts = [], fleetFound = [], fleetMsg = "";
+let fleetSubnet = "", fleetHosts = [], fleetFound = [], fleetMsg = "";
 const stTag = {healthy:"ok", outdated:"warn", unhealthy:"warn", offline:"bad", "auth-failed":"bad"};
 function renderFleet(d) {
-  fleetHosts = d.hosts || [];
+  fleetHosts = d.hosts || []; fleetSubnet = d.subnet || fleetSubnet;
   const rows = fleetHosts.map(h => `<tr><td><input type=checkbox class=fsel data-id="${esc(h.id)}"></td><td>${esc(h.name||h.id)}</td><td><code>${esc(h.addr)}</code></td>
     <td><span class="tag ${stTag[h.status]||"grey"}">${esc(h.status||"unknown")}</span></td><td>${esc(h.version||"")} <span class=muted>${esc(h.os||"")}/${esc(h.arch||"")}</span></td>
     <td class=muted>${esc(h.detail||"")}</td>
@@ -485,7 +485,7 @@ function renderFleet(d) {
   const found = fleetFound.map(f => `<tr><td><code>${esc(f.ip)}</code></td><td>${f.agent?`agent ${esc(f.hello.version)} (${esc(f.hello.name)})`:"no agent"}</td><td>${f.ssh?"SSH":""}</td>
     <td>${f.managed?'<span class=muted>managed</span>':(f.agent?`<button data-add="${esc(f.ip)}">Add</button>`:"")}${f.ssh&&!f.agent?`<button data-dep="${esc(f.ip)}">Deploy…</button>`:""}</td></tr>`).join("");
   return `<div class=card><p class=muted>Hosts running a ubagent. Deploy uses SSH key login + root/passwordless sudo on Linux targets.</p>
-    <div class=field><button id=f_ref>⟳ Check health</button> <input id=f_cidr placeholder="192.168.1.0/24" size=18> <button id=f_scan>Scan subnet</button>
+    <div class=field><button id=f_ref>⟳ Check health</button> <input id=f_cidr value="${esc(fleetSubnet)}" placeholder="192.168.1.0/24" size=18> <button id=f_scan>Scan subnet</button>
     <input id=f_addr placeholder="host[:port]" size=18> <input id=f_key placeholder="fleet key (if set)" size=16 type=password> <button id=f_addh>Add host</button></div>
     <div id=f_msg>${fleetMsg}</div>
     ${found?`<h3>Scan results</h3><table>${found}</table>`:""}

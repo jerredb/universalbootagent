@@ -77,7 +77,7 @@ func registerFleet(mux *http.ServeMux) {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, 200, map[string]any{"hosts": hostView(hs), "version": fleet.Version})
+		writeJSON(w, 200, map[string]any{"hosts": hostView(hs), "version": fleet.Version, "subnet": fleet.DefaultSubnet()})
 	}))
 	post := func(f func(body map[string]any) (any, error)) http.HandlerFunc {
 		return managerOnly(func(w http.ResponseWriter, r *http.Request) {

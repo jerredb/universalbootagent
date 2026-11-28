@@ -308,8 +308,34 @@ type Found struct {
 	Managed bool   `json:"managed"` // already in the inventory
 }
 
+// DefaultSubnet returns the subnet of the host's first private IPv4 interface address.
+func DefaultSubnet() string {
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() {
+			continue
+		}
+		if ones, bits := n.Mask.Size(); bits == 32 {
+			if ones < 24 {
+				ones = 24 // don't scan huge ranges by default
+			}
+			if pfx, err := netip.ParsePrefix(fmt.Sprintf("%s/%d", n.IP, ones)); err == nil {
+				return pfx.Masked().String()
+			}
+		}
+	}
+	return ""
+}
+
 // Scan probes every address in a private CIDR for an agent and for SSH.
+// An empty cidr means the host's own subnet.
 func Scan(cidr, port string) ([]Found, error) {
+	if strings.TrimSpace(cidr) == "" {
+		if cidr = DefaultSubnet(); cidr == "" {
+			return nil, fmt.Errorf("no private IPv4 address found; give a CIDR")
+		}
+	}
 	pfx, err := netip.ParsePrefix(strings.TrimSpace(cidr))
 	if err != nil || !pfx.Addr().Is4() {
 		return nil, fmt.Errorf("expected an IPv4 CIDR such as 192.168.1.0/24")

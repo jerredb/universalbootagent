@@ -11,12 +11,12 @@ import (
 
 // Command implements `ubagent fleet scan|list|add|remove|deploy`.
 func Command() command.Command {
-	return command.Command{Name: "fleet", Short: "Manage other hosts: fleet scan <cidr> | list | add <host[:port]> [--key K] | remove <id> | deploy <host> --user U [--apply]", Run: run}
+	return command.Command{Name: "fleet", Short: "Manage other hosts: fleet scan [cidr] | list | add <host[:port]> [--key K] | remove <id> | deploy <host> --user U [--apply]", Run: run}
 }
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: fleet scan <cidr> | list | add <host> | remove <id> | deploy <host> --user U [--apply]")
+		return fmt.Errorf("usage: fleet scan [cidr] | list | add <host> | remove <id> | deploy <host> --user U [--apply]")
 	}
 	cmd, args := args[0], args[1:]
 	fs := flag.NewFlagSet("fleet "+cmd, flag.ContinueOnError)
@@ -37,10 +37,13 @@ func run(args []string, out io.Writer) error {
 	}
 	switch cmd {
 	case "scan":
-		if len(pos) != 1 {
-			return fmt.Errorf("usage: fleet scan <cidr>")
+		cidr := ""
+		if len(pos) > 1 {
+			return fmt.Errorf("usage: fleet scan [cidr]")
+		} else if len(pos) == 1 {
+			cidr = pos[0]
 		}
-		fnd, err := Scan(pos[0], *port)
+		fnd, err := Scan(cidr, *port)
 		if err != nil {
 			return err
 		}
