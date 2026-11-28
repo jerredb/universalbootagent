@@ -17,7 +17,7 @@ type ActionResult struct {
 
 // Action builds the plan for a named operation and, when apply is true, runs it.
 // Actions: order, default, bootonce, bootonce-reboot, grub-default, grub-once,
-// grub-regen, repair-fix (args[0] = finding id), background (args: image|dir, resolution).
+// grub-regen, repair-fix (args[0] = finding id), background and login-background (args: image|dir, resolution).
 func Action(name string, args []string, apply bool) (ActionResult, error) {
 	var (
 		p   Plan
@@ -73,7 +73,7 @@ func Action(name string, args []string, apply bool) (ActionResult, error) {
 				}
 			}
 		}
-	case "background":
+	case "background", "login-background":
 		if err = need(1); err != nil {
 			break
 		}
@@ -87,7 +87,11 @@ func Action(name string, args []string, apply bool) (ActionResult, error) {
 			o.Resolution = args[1]
 		}
 		var info BackgroundInfo
-		p, info, err = PlanBackground(o)
+		if name == "login-background" {
+			p, info, err = PlanLoginBackground(o)
+		} else {
+			p, info, err = PlanBackground(o)
+		}
 		bg = &info
 	default:
 		err = fmt.Errorf("unknown action %q", name)

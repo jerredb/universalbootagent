@@ -67,3 +67,16 @@ func TestPaletteContrast(t *testing.T) {
 		t.Errorf("light: %+v", p)
 	}
 }
+
+func TestIniSet(t *testing.T) {
+	got := iniSet("[General]\ntype=color\nbackground=/old\n\n[Other]\nx=1\n", "General", "background", "/new")
+	if want := "[General]\ntype=color\nbackground=/new\n\n[Other]\nx=1\n"; got != want {
+		t.Fatalf("got %q", got)
+	}
+	if got := iniSet("", "greeter", "background", "/a"); got != "[greeter]\nbackground=/a\n" {
+		t.Fatalf("got %q", got)
+	}
+	if got := iniSet("[General]\na=1\n[X]\nb=2\n", "General", "type", "image"); got != "[General]\na=1\ntype=image\n[X]\nb=2\n" {
+		t.Fatalf("got %q", got)
+	}
+}

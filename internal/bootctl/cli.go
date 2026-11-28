@@ -51,7 +51,8 @@ func Commands() []command.Command {
 			return Plan{}, fmt.Errorf("unknown grub action %q", a[0])
 		})},
 		{Name: "repair", Short: "Find boot problems and fix them: repair [--safe | --fix 1,2] [--apply]", Run: runRepair},
-		{Name: "background", Short: "Pick/scale a GRUB background and colours: background --dir D [--resolution WxH] [--apply]", Run: runBackground},
+		{Name: "background", Short: "Pick/scale a GRUB background and colours: background --dir D [--resolution WxH] [--apply]", Run: backgroundCmd("background", PlanBackground)},
+		{Name: "loginbackground", Short: "Set the SDDM/LightDM login screen background: loginbackground --dir D [--resolution WxH] [--apply]", Run: backgroundCmd("loginbackground", PlanLoginBackground)},
 	}
 }
 
@@ -177,8 +178,12 @@ func runRepair(args []string, out io.Writer) error {
 	return nil
 }
 
-func runBackground(args []string, out io.Writer) error {
-	fs := flag.NewFlagSet("background", flag.ContinueOnError)
+func backgroundCmd(name string, plan func(BackgroundOptions) (Plan, BackgroundInfo, error)) func([]string, io.Writer) error {
+	return func(args []string, out io.Writer) error { return runBackground(name, plan, args, out) }
+}
+
+func runBackground(name string, plan func(BackgroundOptions) (Plan, BackgroundInfo, error), args []string, out io.Writer) error {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(out)
 	apply := fs.Bool("apply", false, "make the change")
 	dir := fs.String("dir", "", "directory of candidate images")
@@ -187,7 +192,7 @@ func runBackground(args []string, out io.Writer) error {
 	if err := fs.Parse(reorder(args)); err != nil {
 		return err
 	}
-	p, info, err := PlanBackground(BackgroundOptions{Image: *img, Dir: *dir, Resolution: *res})
+	p, info, err := plan(BackgroundOptions{Image: *img, Dir: *dir, Resolution: *res})
 	if err != nil {
 		return err
 	}

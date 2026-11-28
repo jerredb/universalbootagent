@@ -16,7 +16,9 @@ type Config struct {
 	WebAddr    string `json:"webAddr"`    // listen address
 	WebService bool   `json:"webService"` // web UI runs as an OS service/startup task
 	BgPath     string `json:"bgPath"`     // last chosen background image/folder
-	BgRes      string `json:"bgRes"`      // last chosen background resolution (WxH or empty = auto)
+	BgRes      string `json:"bgRes"`
+	LoginPath  string `json:"loginPath"` // last chosen login screen background image/folder
+	LoginRes   string `json:"loginRes"`  // last chosen background resolution (WxH or empty = auto)
 }
 
 func Default() Config {
@@ -69,7 +71,7 @@ func (c Config) Save() error {
 	return os.WriteFile(p, b, 0o600)
 }
 
-var keys = []string{"web.enabled", "web.addr", "web.service", "background.path", "background.res"}
+var keys = []string{"web.enabled", "web.addr", "web.service", "background.path", "background.res", "login.path", "login.res"}
 
 func (c Config) Get(k string) (string, error) {
 	switch k {
@@ -83,6 +85,10 @@ func (c Config) Get(k string) (string, error) {
 		return c.BgPath, nil
 	case "background.res":
 		return c.BgRes, nil
+	case "login.path":
+		return c.LoginPath, nil
+	case "login.res":
+		return c.LoginRes, nil
 	}
 	return "", fmt.Errorf("unknown preference %q (keys: %v)", k, keys)
 }
@@ -105,6 +111,10 @@ func (c *Config) Set(k, v string) error {
 		c.BgPath = v
 	case "background.res":
 		c.BgRes = v
+	case "login.path":
+		c.LoginPath = v
+	case "login.res":
+		c.LoginRes = v
 	default:
 		return fmt.Errorf("unknown preference %q (keys: %v)", k, keys)
 	}

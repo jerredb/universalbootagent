@@ -100,7 +100,8 @@ func Serve(c config.Config, logf func(format string, a ...any)) error {
 
 func prefsView(c config.Config, running string) map[string]any {
 	return map[string]any{"web.enabled": c.WebEnabled, "web.addr": c.WebAddr, "web.service": c.WebService,
-		"restartRequired": c.WebAddr != running, "background.path": c.BgPath, "background.res": c.BgRes}
+		"restartRequired": c.WebAddr != running, "background.path": c.BgPath, "background.res": c.BgRes,
+		"login.path": c.LoginPath, "login.res": c.LoginRes}
 }
 
 // prefsHandler: GET returns preferences; POST {"key":..,"value":..} updates one

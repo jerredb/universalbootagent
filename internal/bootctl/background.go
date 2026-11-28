@@ -316,18 +316,14 @@ type BackgroundInfo struct {
 	Palette    Palette     `json:"palette"`
 }
 
-// PlanBackground picks (or validates) an image, scales it to the display's
-// resolution and configures GRUB's background, graphics mode and colours.
-func PlanBackground(o BackgroundOptions) (Plan, BackgroundInfo, error) {
-	var info BackgroundInfo
-	if runtime.GOOS == "windows" {
-		return Plan{}, info, fmt.Errorf("boot menu backgrounds are only supported for GRUB (Linux)")
-	}
+// pickImage resolves the resolution, chooses (or validates) the image and fills
+// info (resolution, ranking, chosen image, palette).
+func pickImage(o BackgroundOptions, info *BackgroundInfo) (Resolution, image.Image, string, error) {
 	res, src := DetectResolution()
 	if o.Resolution != "" {
 		r, err := ParseResolution(o.Resolution)
 		if err != nil {
-			return Plan{}, info, err
+			return Resolution{}, nil, "", err
 		}
 		res, src = r, "specified"
 	}
@@ -336,25 +332,40 @@ func PlanBackground(o BackgroundOptions) (Plan, BackgroundInfo, error) {
 	path := o.Image
 	if path == "" {
 		if o.Dir == "" {
-			return Plan{}, info, fmt.Errorf("give an image or a directory of candidate images")
+			return Resolution{}, nil, "", fmt.Errorf("give an image or a directory of candidate images")
 		}
 		files, err := ImagesIn(o.Dir)
 		if err != nil {
-			return Plan{}, info, err
+			return Resolution{}, nil, "", err
 		}
 		info.Ranking = Rank(files, res)
 		if len(info.Ranking) == 0 {
-			return Plan{}, info, fmt.Errorf("no usable images (png/jpg/gif) in %s", o.Dir)
+			return Resolution{}, nil, "", fmt.Errorf("no usable images (png/jpg/gif) in %s", o.Dir)
 		}
 		path = info.Ranking[0].Path
 	}
 	img, err := loadImage(path)
 	if err != nil {
-		return Plan{}, info, fmt.Errorf("cannot read %s: %w", path, err)
+		return Resolution{}, nil, "", fmt.Errorf("cannot read %s: %w", path, err)
 	}
 	info.Chosen = path
-	pal := ChoosePalette(img)
-	info.Palette = pal
+	info.Palette = ChoosePalette(img)
+
+	return res, img, path, nil
+}
+
+// PlanBackground picks (or validates) an image, scales it to the display's
+// resolution and configures GRUB's background, graphics mode and colours.
+func PlanBackground(o BackgroundOptions) (Plan, BackgroundInfo, error) {
+	var info BackgroundInfo
+	if runtime.GOOS == "windows" {
+		return Plan{}, info, fmt.Errorf("boot menu backgrounds are only supported for GRUB (Linux)")
+	}
+	res, img, path, err := pickImage(o, &info)
+	if err != nil {
+		return Plan{}, info, err
+	}
+	pal := info.Palette
 
 	reg, err := regenGrubStep()
 	if err != nil {

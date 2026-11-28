@@ -22,7 +22,7 @@ Add a capability by registering a `command.Command` in `cmd/ubagent/main.go`; ke
 - `ubagent ui` - serves the web UI while the client runs and opens the browser (default `http://127.0.0.1:8742/`).
 - `ubagent prefs set web.service true` (or `ubagent service enable`) - installs it as a background service (systemd on Linux, startup scheduled task on Windows; needs root/admin). `false` removes it.
 - `ubagent prefs` lists preferences: `web.enabled`, `web.addr`, `web.service`.
-- The **Preferences** tab fully manages the client: toggle `web.enabled`, install/remove the background service and change the listen address. The last chosen background image/folder and resolution are remembered (`background.path`, `background.res`). State-changing requests require same-origin JSON with an `X-UBAgent` header.
+- The **Preferences** tab fully manages the client: toggle `web.enabled`, install/remove the background service and change the listen address. The last chosen background image/folder and resolution are remembered (`background.*`, `login.*`). State-changing requests require same-origin JSON with an `X-UBAgent` header.
 - Loopback-only by default. There is no built-in authentication: if you bind another address, put it behind a reverse proxy that authenticates (e.g. Pangolin).
 
 ## Controlling the boot setup
@@ -38,6 +38,7 @@ A backup of the firmware/BCD config (or `/etc/default/grub`) is saved under the 
 | `ubagent grub default\|once <entry> [--reboot]`, `grub regen` | GRUB menu default / one-time entry (enables `GRUB_DEFAULT=saved` in an `ubagent managed` block) |
 | `ubagent repair [--safe \| --fix N,M]` | Detect dangling/missing/orphaned entries and missing grub.cfg; preview or apply fixes |
 | `ubagent background --dir D [--resolution WxH]` | Pick the best-suited image (aspect, size, low busyness), scale it to the display, derive readable GRUB colours and set `GRUB_GFXMODE` |
+| `ubagent loginbackground --dir D [--resolution WxH]` | Same image selection, applied to the SDDM / LightDM login screen (the web UI Background tab has a card for each) |
 
 The web UI exposes the same operations (reorder buttons, Make default, Boot once, Repair and Background tabs), each with a preview and explicit Apply.
 Linux/GRUB/efibootmgr paths are tested; Windows (bcdedit) paths and automatic repair are not yet verified/implemented.

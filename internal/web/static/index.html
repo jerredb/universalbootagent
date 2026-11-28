@@ -289,17 +289,23 @@ function renderRepair(fs) {
     ${f.fix?`<button data-fix="${f.id}">Preview fix…</button>`:'<span class=muted>no automatic fix</span>'}</div>`).join("");
 }
 
-let bgPath = "", bgRes = "";
+const bgKinds = {
+  bg:    {pfx: "background", action: "background", title: "Boot menu (GRUB) background", blurb: "Pick a folder of images (the best one for this display is chosen) or a single image. It is scaled to the native resolution and GRUB colours are derived from it."},
+  login: {pfx: "login", action: "login-background", title: "Login screen (SDDM / LightDM) background", blurb: "Pick an image or a folder of images for the graphical login screen. It is scaled to the native resolution; takes effect at the next login screen."},
+};
+const bgState = {bg: {path: "", res: ""}, login: {path: "", res: ""}};
 function renderBackground(p) {
-  bgPath = p["background.path"] || ""; bgRes = p["background.res"] || "";
-  return `<div class=card><p>Pick a folder of images (the best one for this display is chosen) or a single image. It is scaled to the native resolution and GRUB colours are derived from it.</p>
-    <div class=field><label class=l>Image or folder</label><input type=text id=bgpath size=48 placeholder="/path/to/images" value="${esc(bgPath)}"><button id=bgbrowse>Browse…</button></div>
-    <div class=field><label class=l>Resolution</label><input type=text id=bgres size=12 placeholder="auto (WxH)" value="${esc(bgRes)}"></div>
-    <div id=bgprev class=prev></div>
-    <div class=field><button id=bggo class=primary>Preview changes…</button></div></div>`;
+  return Object.entries(bgKinds).map(([k, c]) => {
+    const st = bgState[k]; st.path = p[c.pfx + ".path"] || ""; st.res = p[c.pfx + ".res"] || "";
+    return `<div class=card><h3>${c.title}</h3><p>${c.blurb}</p>
+    <div class=field><label class=l>Image or folder</label><input type=text id=${k}path size=48 placeholder="/path/to/images" value="${esc(st.path)}"><button id=${k}browse>Browse…</button></div>
+    <div class=field><label class=l>Resolution</label><input type=text id=${k}res size=12 placeholder="auto (WxH)" value="${esc(st.res)}"></div>
+    <div id=${k}prev class=prev></div>
+    <div class=field><button id=${k}go class=primary>Preview changes…</button></div></div>`;
+  }).join("");
 }
-async function showBgPreview() {
-  const p = $("#bgpath").value.trim(), box = $("#bgprev"); if (!box) return;
+async function showBgPreview(k) {
+  const p = $("#" + k + "path").value.trim(), box = $("#" + k + "prev"); if (!box) return;
   if (!p) { box.innerHTML = ""; return; }
   const [ok, s] = await api("/api/stat?path=" + encodeURIComponent(p));
   if (!ok) { box.innerHTML = `<p class=err>${esc(s.error)}</p>`; return; }
@@ -309,19 +315,27 @@ async function showBgPreview() {
   box.innerHTML = `<div class=muted>${imgs.length} image${imgs.length==1?"":"s"} in this folder</div><div class=grid>${imgs.slice(0,12).map(e=>`<div class=th title="${esc(e.name)}"><img loading=lazy src="/api/preview?w=160&path=${encodeURIComponent(d.path+"/"+e.name)}" alt="">${esc(e.name)}</div>`).join("")}</div>`;
 }
 // remembered server-side so it survives reloads and is shared by every browser
-async function saveBg() {
-  await api("/api/prefs", {key: "background.path", value: bgPath});
-  await api("/api/prefs", {key: "background.res", value: bgRes});
+async function saveBg(k) {
+  const c = bgKinds[k], st = bgState[k];
+  await api("/api/prefs", {key: c.pfx + ".path", value: st.path});
+  await api("/api/prefs", {key: c.pfx + ".res", value: st.res});
 }
 function afterBackground() {
-  $("#bgbrowse").onclick = async () => {
-    const v = await pickPath({title: "Choose an image or a folder of images", mode: "any", start: $("#bgpath").value});
-    if (v) { $("#bgpath").value = bgPath = v; saveBg(); showBgPreview(); }
-  };
-  $("#bgpath").onchange = () => { bgPath = $("#bgpath").value.trim(); saveBg(); showBgPreview(); };
-  $("#bgres").onchange = () => { bgRes = $("#bgres").value.trim(); saveBg(); };
-  $("#bggo").onclick = () => { bgPath = $("#bgpath").value.trim(); bgRes = $("#bgres").value.trim(); if (!bgPath) return $("#bgbrowse").click(); saveBg(); act("background", bgRes ? [bgPath, bgRes] : [bgPath]); };
-  showBgPreview();
+  for (const k of Object.keys(bgKinds)) {
+    const c = bgKinds[k], st = bgState[k];
+    $("#" + k + "browse").onclick = async () => {
+      const v = await pickPath({title: "Choose an image or a folder of images", mode: "any", start: $("#" + k + "path").value});
+      if (v) { $("#" + k + "path").value = st.path = v; saveBg(k); showBgPreview(k); }
+    };
+    $("#" + k + "path").onchange = () => { st.path = $("#" + k + "path").value.trim(); saveBg(k); showBgPreview(k); };
+    $("#" + k + "res").onchange = () => { st.res = $("#" + k + "res").value.trim(); saveBg(k); };
+    $("#" + k + "go").onclick = () => {
+      st.path = $("#" + k + "path").value.trim(); st.res = $("#" + k + "res").value.trim();
+      if (!st.path) return $("#" + k + "browse").click();
+      saveBg(k); act(c.action, st.res ? [st.path, st.res] : [st.path]);
+    };
+    showBgPreview(k);
+  }
 }
 
 /* ---------- editable preferences ---------- */
