@@ -77,3 +77,5 @@ On the Boot sequence page, **Remove entry** deletes ticked firmware entries, and
 When a deploy falls back to a password, ubagent also creates `~/.ssh/id_ed25519` if no key exists and runs `ssh-copy-id` so later logins are passwordless.
 
 A password entered once is reused for every other host with the same SSH user, until the service stops.
+
+Credentials file: `/root/ubagent.sec` (chmod 600, created as a template on first deploy; ignored if group/other-readable) holds `root-pw=`, `user=` and `user-pw=`. If key login fails, deploy tries root with `root-pw`, then `user` with `user-pw` and runs the remote steps through sudo.

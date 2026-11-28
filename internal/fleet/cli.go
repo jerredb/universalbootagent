@@ -84,6 +84,7 @@ func run(args []string, out io.Writer) error {
 		if pw := os.Getenv("UBAGENT_SSH_PASSWORD"); pw != "" {
 			SetPassword(*user+"@"+hostOnly(pos[0]), pw)
 		}
+		EnsureSecretsFile()
 		p, err := PlanDeploy(pos[0], *user)
 		if err != nil {
 			return err

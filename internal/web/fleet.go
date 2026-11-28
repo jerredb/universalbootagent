@@ -126,6 +126,7 @@ func registerFleet(mux *http.ServeMux) {
 		if pw := str(b, "password"); pw != "" {
 			fleet.SetPassword(str(b, "user")+"@"+fleet.HostOnly(str(b, "addr")), pw)
 		}
+		fleet.EnsureSecretsFile()
 		res := bootctl.ActionResult{Plan: p}
 		if apply, _ := b["apply"].(bool); apply {
 			var sb strings.Builder

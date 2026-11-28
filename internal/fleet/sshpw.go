@@ -64,12 +64,74 @@ func AskpassMain() bool {
 	return false
 }
 
-// sshCmd runs ssh or scp: key login first, then the cached password via SSH_ASKPASS.
-// It returns ErrPasswordRequired when key login is refused and no password is known.
+// SecretsPath is the root-only file holding the SSH passwords (see loadSecrets).
+func SecretsPath() string {
+	if p := os.Getenv("UBAGENT_SEC"); p != "" {
+		return p
+	}
+	return "/root/ubagent.sec"
+}
+
+const secTemplate = `# ubagent SSH credentials - keep this file chmod 600, owned by root.
+# Tried in order when key login fails: root with root-pw, then user with user-pw
+# (the remote steps then run through sudo using user-pw).
+root-pw=
+user=
+user-pw=
+`
+
+// EnsureSecretsFile creates an empty template if the file does not exist (needs root).
+func EnsureSecretsFile() {
+	if _, err := os.Stat(SecretsPath()); os.IsNotExist(err) {
+		_ = os.WriteFile(SecretsPath(), []byte(secTemplate), 0o600)
+	}
+}
+
+type secrets struct{ rootPw, user, userPw string }
+
+func loadSecrets() secrets {
+	var sc secrets
+	fi, err := os.Stat(SecretsPath())
+	if err != nil || fi.Mode().Perm()&0o077 != 0 {
+		return sc // missing, or readable by others: refuse to use it
+	}
+	b, _ := os.ReadFile(SecretsPath())
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimRight(l, "\r")
+		if strings.HasPrefix(strings.TrimSpace(l), "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(l, "=")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(k) {
+		case "root-pw":
+			sc.rootPw = v
+		case "user":
+			sc.user = strings.TrimSpace(v)
+		case "user-pw":
+			sc.userPw = v
+		}
+	}
+	return sc
+}
+
+// sshCmd runs ssh or scp against user@host: key login first, then passwords
+// (typed, then ubagent.sec: root, then the sudo user) via SSH_ASKPASS.
+// It returns ErrPasswordRequired when nothing works.
 func sshCmd(target, tool string, args []string, stdin string) (string, error) {
 	base := []string{"-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=8"}
-	run := func(extra []string, env []string, in string) (string, error) {
-		c := exec.Command(tool, append(append(append([]string{}, base...), extra...), args...)...)
+	host := target[strings.Index(target, "@")+1:]
+	run := func(tgt string, extra []string, env []string, in string) (string, error) {
+		a := make([]string, len(args))
+		for i, x := range args {
+			if strings.HasPrefix(x, target) {
+				x = tgt + strings.TrimPrefix(x, target)
+			}
+			a[i] = x
+		}
+		c := exec.Command(tool, append(append(append([]string{}, base...), extra...), a...)...)
 		c.Env = append(os.Environ(), env...)
 		if in != "" {
 			c.Stdin = strings.NewReader(in)
@@ -77,26 +139,45 @@ func sshCmd(target, tool string, args []string, stdin string) (string, error) {
 		b, err := c.CombinedOutput()
 		return string(b), err
 	}
-	pw := getPassword(target)
-	if pw != "" {
-		// stdin carries the password for sudo -S in the remote script
-		exe, _ := os.Executable()
-		o, err := run([]string{"-o", "PreferredAuthentications=password,keyboard-interactive,publickey", "-o", "NumberOfPasswordPrompts=1"},
-			[]string{"SSH_ASKPASS=" + exe, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=:0", "UBAGENT_ASKPASS_PW=" + pw}, pw+"\n"+stdin)
-		if err != nil && strings.Contains(o, "Permission denied") {
-			dropPassword(target, pw)
-			return o, ErrPasswordRequired
-		}
-		if err == nil {
-			installKey(target, pw, exe)
-		}
+	o, err := run(target, []string{"-o", "BatchMode=yes"}, nil, stdin)
+	if err == nil || !strings.Contains(o, "Permission denied") {
 		return o, err
 	}
-	o, err := run([]string{"-o", "BatchMode=yes"}, nil, stdin)
-	if err != nil && strings.Contains(o, "Permission denied") {
-		return o, ErrPasswordRequired
+
+	type cand struct{ tgt, pw string }
+	var cands []cand
+	add := func(tgt, pw string) {
+		if pw == "" {
+			return
+		}
+		for _, c := range cands {
+			if c.tgt == tgt && c.pw == pw {
+				return
+			}
+		}
+		cands = append(cands, cand{tgt, pw})
 	}
-	return o, err
+	add(target, getPassword(target))
+	sc := loadSecrets()
+	add("root@"+host, sc.rootPw)
+	if sc.user != "" {
+		add(sc.user+"@"+host, sc.userPw)
+	}
+	exe, _ := os.Executable()
+	for _, c := range cands {
+		// stdin's first line is the password for sudo -S in the remote script
+		o, err = run(c.tgt, []string{"-o", "PreferredAuthentications=password,keyboard-interactive", "-o", "NumberOfPasswordPrompts=1"},
+			[]string{"SSH_ASKPASS=" + exe, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=:0", "UBAGENT_ASKPASS_PW=" + c.pw}, c.pw+"\n"+stdin)
+		if err == nil {
+			installKey(c.tgt, c.pw, exe)
+			return o, nil
+		}
+		if !strings.Contains(o, "Permission denied") {
+			return o, err
+		}
+		dropPassword(c.tgt, c.pw)
+	}
+	return o, ErrPasswordRequired
 }
 
 var keyTried sync.Map
