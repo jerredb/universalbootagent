@@ -19,11 +19,40 @@ var (
 	pwCache = map[string]string{}
 )
 
-func SetPassword(target, pw string) { pwMu.Lock(); pwCache[target] = pw; pwMu.Unlock() }
+// The last password entered for a user is reused for every other host (key "user@*").
+func userKey(target string) string {
+	if i := strings.Index(target, "@"); i >= 0 {
+		return target[:i+1] + "*"
+	}
+	return "*"
+}
+
+func SetPassword(target, pw string) {
+	pwMu.Lock()
+	defer pwMu.Unlock()
+	pwCache[target] = pw
+	if pw != "" {
+		pwCache[userKey(target)] = pw
+	}
+}
+
 func getPassword(target string) string {
 	pwMu.Lock()
 	defer pwMu.Unlock()
-	return pwCache[target]
+	if pw := pwCache[target]; pw != "" {
+		return pw
+	}
+	return pwCache[userKey(target)]
+}
+
+// dropPassword forgets a rejected password for the host and, if shared, for the user.
+func dropPassword(target, pw string) {
+	pwMu.Lock()
+	defer pwMu.Unlock()
+	delete(pwCache, target)
+	if pwCache[userKey(target)] == pw {
+		delete(pwCache, userKey(target))
+	}
 }
 
 // AskpassMain is used when ssh re-runs this binary as its SSH_ASKPASS helper.
@@ -55,7 +84,7 @@ func sshCmd(target, tool string, args []string, stdin string) (string, error) {
 		o, err := run([]string{"-o", "PreferredAuthentications=password,keyboard-interactive,publickey", "-o", "NumberOfPasswordPrompts=1"},
 			[]string{"SSH_ASKPASS=" + exe, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=:0", "UBAGENT_ASKPASS_PW=" + pw}, pw+"\n"+stdin)
 		if err != nil && strings.Contains(o, "Permission denied") {
-			SetPassword(target, "")
+			dropPassword(target, pw)
 			return o, ErrPasswordRequired
 		}
 		if err == nil {

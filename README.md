@@ -75,3 +75,5 @@ Security: an agent with `fleet.key` rejects non-loopback requests lacking the `X
 On the Boot sequence page, **Remove entry** deletes ticked firmware entries, and the GRUB menu card has its own Remove button. Removals are remembered (`removed.json`, list with `ubagent removed`, drop with `ubagent removed forget <n>`) and re-applied by `ubagent enforce`: at service start and stop (before the next boot's GRUB), and after every GRUB regeneration done through ubagent. Menu entries that os-prober re-detects are stripped from `grub.cfg` again; a plain `update-grub` run outside ubagent is corrected at the next shutdown. Re-run `ubagent service enable` once to add the stop hook to an existing service.
 
 When a deploy falls back to a password, ubagent also creates `~/.ssh/id_ed25519` if no key exists and runs `ssh-copy-id` so later logins are passwordless.
+
+A password entered once is reused for every other host with the same SSH user, until the service stops.
