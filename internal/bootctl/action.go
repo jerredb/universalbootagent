@@ -45,6 +45,12 @@ func Action(name string, args []string, apply bool) (ActionResult, error) {
 		p, err = PlanNetBoot(name == "netboot-default", name == "netboot-reboot")
 	case "fix-grub-stub":
 		p, err = PlanFixGrubStub(args)
+	case "activate-entry":
+		if err = need(1); err == nil {
+			p, err = PlanActivateEntry(args[0])
+		}
+	case "check-fix":
+		p, err = PlanCheckFix(args)
 	case "grub-default":
 		if err = need(1); err == nil {
 			p, err = PlanGrubDefault(args[0])

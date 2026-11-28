@@ -226,7 +226,7 @@ rules.check = () => null;
 chainActions.check = () => checkEntries([...picked]);
 
 async function checkEntries(ids) {
-  const m = openModal({title: ids.length ? `Check ${ids.length} entr${ids.length > 1 ? "ies" : "y"}` : "Check all entries", wide: true, body: "<p>Checking…</p>", footer: "<button id=c>Close</button>"});
+  const m = openModal({title: ids.length ? `Check ${ids.length} entr${ids.length > 1 ? "ies" : "y"}` : "Check all entries", wide: true, body: "<p>Checking…</p>", footer: "<button id=fixall class=primary hidden>Apply fixes</button><button id=c>Close</button>"});
   m.$("#c").onclick = m.close;
   const [ok, d] = await api("/api/check" + (ids.length ? "?ids=" + encodeURIComponent(ids.join(",")) : ""));
   const body = m.$(".bd");
@@ -234,6 +234,12 @@ async function checkEntries(ids) {
   const cls = {error: "bad", warning: "warn", info: "grey", ok: "ok"};
   body.innerHTML = d.map(e => `<div class=card><h3>${esc(e.id)} ${esc(e.title)} <span class="tag ${cls[e.status]}">${esc(e.status)}</span></h3>` +
     e.items.map((i, n) => `<div class=field><span class="tag ${cls[i.severity]}">${esc(i.severity)}</span> ${esc(i.message)}${i.suggestion ? `<div class=muted>→ ${esc(i.suggestion)}</div>` : ""}${i.fixAction ? `<button data-fa="${e.id}:${n}">${esc(i.fixLabel || "Fix")}</button>` : ""}</div>`).join("") + `</div>`).join("");
+  const fixable = d.flatMap(e => e.items).filter(i => i.fixAction).length;
+  if (fixable) {
+    const f = m.$("#fixall"); f.hidden = false;
+    f.textContent = ids.length ? `Apply fixes (${fixable}) for selected` : `Apply all fixes (${fixable})`;
+    f.onclick = () => act("check-fix", ids, () => { m.close(); checkEntries(ids); });
+  }
   body.onclick = ev => {
     const b = ev.target.closest("[data-fa]"); if (!b) return;
     const [id, n] = b.dataset.fa.split(":"), it = d.find(x => x.id === id).items[+n];

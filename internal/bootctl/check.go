@@ -164,7 +164,9 @@ func CheckEntries(ids []string) ([]EntryCheck, error) {
 			add("warning", "Duplicate of entry "+first+" (same loader on the same partition)", "Delete one of them from the firmware.")
 		}
 		if s.Inactive {
-			add("warning", "Entry is inactive; the firmware skips it", "Activate it with `efibootmgr -a -b "+ec.ID+"`.")
+			add("warning", "Entry is inactive; the firmware skips it", "Activate it in the firmware.")
+			it := &ec.Items[len(ec.Items)-1]
+			it.FixAction, it.FixArgs, it.FixLabel = "activate-entry", []string{ec.ID}, "Preview fix…"
 		}
 		if s.Unordered {
 			add("info", "Not in BootOrder; only reachable from the firmware boot menu", "Use Move up / Make default if you want it in the sequence.")
@@ -330,4 +332,59 @@ func PlanFixGrubStub(args []string) (Plan, error) {
 				return os.WriteFile(cfg, []byte(strings.ReplaceAll(string(b), oldU, newU)), 0o644)
 			})
 		}}}}, nil
+}
+
+// PlanActivateEntry marks a firmware entry active.
+func PlanActivateEntry(id string) (Plan, error) {
+	if !hexID.MatchString(strings.ToUpper(id)) {
+		return Plan{}, fmt.Errorf("bad entry id %q", id)
+	}
+	return Plan{Title: "Activate entry " + id, Steps: []Step{backupStep(),
+		{Desc: "Mark entry " + id + " active", Cmd: []string{"efibootmgr", "-a", "-b", strings.ToUpper(id)}}}}, nil
+}
+
+// PlanCheckFix combines every automatic fix found by CheckEntries(ids) into one plan.
+func PlanCheckFix(ids []string) (Plan, error) {
+	res, err := CheckEntries(ids)
+	if err != nil {
+		return Plan{}, err
+	}
+	p := Plan{Title: "Apply all suggested fixes"}
+	if len(ids) > 0 {
+		p.Title = "Apply suggested fixes for the selected entries"
+	}
+	seen := map[string]bool{}
+	for _, e := range res {
+		for _, i := range e.Items {
+			if i.FixAction == "" {
+				continue
+			}
+			key := i.FixAction + strings.Join(i.FixArgs, "|")
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			var sub Plan
+			switch i.FixAction {
+			case "fix-grub-stub":
+				sub, err = PlanFixGrubStub(i.FixArgs)
+			case "activate-entry":
+				sub, err = PlanActivateEntry(i.FixArgs[0])
+			default:
+				continue
+			}
+			if err != nil {
+				return Plan{}, err
+			}
+			for _, st := range sub.Steps {
+				st.Desc = e.ID + " " + e.Title + ": " + st.Desc
+				p.Steps = append(p.Steps, st)
+			}
+			p.Destructive = p.Destructive || sub.Destructive
+		}
+	}
+	if len(p.Steps) == 0 {
+		return Plan{}, fmt.Errorf("nothing to fix automatically")
+	}
+	return p, nil
 }
