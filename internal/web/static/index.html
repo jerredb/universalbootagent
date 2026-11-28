@@ -11,7 +11,8 @@
   header { padding: .7rem 1.2rem; border-bottom: 1px solid var(--b); display:flex; gap:1rem; align-items:center; position: sticky; top:0; background: var(--bg); z-index: 5; }
   header h1 { font-size: 1.1rem; margin: 0; flex: 0 0 auto; }
   nav { flex: 1; display:flex; gap:.3rem; flex-wrap: wrap; }
-  button, input[type=text] { font: inherit; color: inherit; }
+  button, input[type=text], select { font: inherit; color: inherit; }
+  select { padding: .3rem .4rem; border: 1px solid var(--b); border-radius: 6px; background: var(--bg); }
   button { padding: .3rem .8rem; border: 1px solid var(--b); border-radius: 6px; background: var(--soft); cursor: pointer; }
   button:hover:not(:disabled) { border-color: var(--accent); }
   button:disabled { opacity: .4; cursor: not-allowed; }
@@ -64,15 +65,21 @@
 <header>
   <h1>Universal Boot Agent</h1>
   <nav id="nav"></nav>
+  <select id="theme" title="Colour theme"><option value="auto">◐ System</option><option value="light">☀ Light</option><option value="dark">☾ Dark</option></select>
   <button id="refresh" title="Reload">⟳</button>
 </header>
 <main id="main">Loading…</main>
 <script>
+const themeSel = document.getElementById("theme");
+function applyTheme(t) { document.documentElement.style.colorScheme = t === "auto" ? "light dark" : t; }
+themeSel.value = localStorage.getItem("ub.theme") || "auto"; applyTheme(themeSel.value);
+themeSel.onchange = () => { localStorage.setItem("ub.theme", themeSel.value); applyTheme(themeSel.value); };
 const views = {
   chain: ["Boot sequence", renderChain],
   disks: ["Disks", renderDisks],
   boot: ["Firmware", renderBoot],
   repair: ["Repair", renderRepair],
+  grub: ["GRUB", renderGrub],
   background: ["Background", renderBackground],
   prefs: ["Preferences", renderPrefs],
 };
@@ -301,7 +308,9 @@ function renderBackground(p) {
     <div class=field><label class=l>Image or folder</label><input type=text id=${k}path size=48 placeholder="/path/to/images" value="${esc(st.path)}"><button id=${k}browse>Browse…</button></div>
     <div class=field><label class=l>Resolution</label><input type=text id=${k}res size=12 placeholder="auto (WxH)" value="${esc(st.res)}"></div>
     <div id=${k}prev class=prev></div>
-    <div class=field><button id=${k}go class=primary>Preview changes…</button></div></div>`;
+    <div class=field><label><input type=checkbox id=${k}rot ${p[c.pfx + ".rotate"] ? "checked" : ""}> Rotate: use a different image from the folder on every boot (same light/dark tone, so the text stays readable)</label></div>
+    <div class=muted>Rotation runs when the background service starts at boot, so it needs the service enabled and a folder (not a single image). Apply the background once first.</div>
+    <div class=field><button id=${k}go class=primary>Preview changes…</button><button id=${k}now>Rotate now…</button></div></div>`;
   }).join("");
 }
 async function showBgPreview(k) {
@@ -334,8 +343,61 @@ function afterBackground() {
       if (!st.path) return $("#" + k + "browse").click();
       saveBg(k); act(c.action, st.res ? [st.path, st.res] : [st.path]);
     };
+    $("#" + k + "rot").onchange = async e => {
+      const [ok, d] = await api("/api/prefs", {key: c.pfx + ".rotate", value: String(e.target.checked)});
+      if (!ok) { e.target.checked = !e.target.checked; alert(d.error); }
+    };
+    $("#" + k + "now").onclick = () => act("rotate", [c.pfx]);
     showBgPreview(k);
   }
+}
+
+/* ---------- GRUB settings ---------- */
+let grubData = null;
+function grubField(s, colors) {
+  const id = "g_" + s.key, v = s.value || "";
+  const opts = (list, cur, blank) => (blank ? `<option value="">— not set —</option>` : "") + list.map(o => `<option ${o === cur ? "selected" : ""}>${esc(o)}</option>`).join("");
+  switch (s.type) {
+    case "enum": return `<select id=${id}>${opts(s.options, v, true)}</select>`;
+    case "bool": return `<select id=${id}>${opts(["true", "false"], v, true)}</select>`;
+    case "color": { const [fg, bg] = v.split("/");
+      return `<select id=${id}_fg>${opts(colors, fg, true)}</select> on <select id=${id}_bg>${opts(colors.slice(0, 8), bg, true)}</select>
+        <span id=${id}_sw class=sw></span>`; }
+    case "file": return `<input type=text id=${id} size=40 value="${esc(v)}"><button data-browse="${s.key}">Browse…</button>`;
+    default: return `<input type=text id=${id} size=${s.type === "number" ? 8 : 40} value="${esc(v)}">`;
+  }
+}
+function renderGrub(d) {
+  grubData = d;
+  const groups = [...new Set(d.settings.map(s => s.group))];
+  return `<p class=muted>Settings from <code>/etc/default/grub</code>. Changes are written to a managed block at the end of that file (a backup is kept) and <code>grub.cfg</code> is regenerated. Clearing a field removes ubagent's override. The boot menu background image has its own tab.</p>` +
+    groups.map(g => `<div class=card><h3>${esc(g)}</h3>${d.settings.filter(s => s.group === g).map(s => `<div class=field><label class=l for=g_${s.key}>${esc(s.label)}</label>${grubField(s, d.colors)}${s.managed ? '<span class="tag">ubagent</span>' : ""}${s.help ? `<span class=muted>${esc(s.help)}</span>` : ""}</div>`).join("")}
+      ${g === "Appearance" ? `<div class=field><label class=l for=g_FONT_SIZE>Font size (when converting TTF/OTF)</label><input type=text id=g_FONT_SIZE size=4 value="24"></div>` : ""}</div>`).join("") +
+    `<div class=field><button id=g_apply class=primary disabled>Preview changes…</button><button id=g_revert disabled>Revert</button><span class=muted id=g_dirty></span></div>`;
+}
+function grubValue(s) {
+  if (s.type === "color") { const fg = $("#g_" + s.key + "_fg").value, bg = $("#g_" + s.key + "_bg").value; return fg && bg ? fg + "/" + bg : ""; }
+  return $("#g_" + s.key).value.trim();
+}
+const cssColor = {"light-gray":"#c0c0c0","dark-gray":"#555","light-blue":"#5555ff","light-green":"#55ff55","light-cyan":"#55ffff","light-red":"#ff5555","light-magenta":"#ff55ff",brown:"#a52a2a"};
+function afterGrub() {
+  if (!grubData) return;
+  const S = grubData.settings;
+  const changed = () => S.filter(s => grubValue(s) !== (s.value || ""));
+  const sw = s => { if (s.type !== "color") return; const [fg, bg] = grubValue(s).split("/"), el = $("#g_" + s.key + "_sw"); if (el) el.innerHTML = fg ? `<span style="display:inline-block;padding:.1rem .6rem;border:1px solid var(--b);border-radius:4px;color:${cssColor[fg]||fg};background:${!bg||bg==="black"?"#000":cssColor[bg]||bg}">Sample entry</span>` : ""; };
+  const upd = () => { const c = changed(); $("#g_apply").disabled = $("#g_revert").disabled = !c.length; $("#g_dirty").textContent = c.length ? `${c.length} unsaved change${c.length > 1 ? "s" : ""}` : ""; S.forEach(sw); };
+  $("#main").oninput = $("#main").onchange = upd;
+  $("#main").onclick = async e => {
+    const b = e.target.closest("[data-browse]");
+    if (b) { const v = await pickPath({title: "Choose a file", mode: "file", start: $("#g_" + b.dataset.browse).value}); if (v) { $("#g_" + b.dataset.browse).value = v; upd(); } }
+  };
+  $("#g_revert").onclick = () => { S.forEach(s => { if (s.type === "color") { const [fg, bg] = (s.value || "/").split("/"); $("#g_" + s.key + "_fg").value = fg || ""; $("#g_" + s.key + "_bg").value = bg || ""; } else $("#g_" + s.key).value = s.value || ""; }); upd(); };
+  $("#g_apply").onclick = () => {
+    const args = changed().map(s => s.key + "=" + grubValue(s));
+    if (args.some(a => /^GRUB_FONT=.*\.(ttf|otf)$/i.test(a))) args.push("FONT_SIZE=" + $("#g_FONT_SIZE").value.trim());
+    act("grub-settings", args, load);
+  };
+  upd();
 }
 
 /* ---------- editable preferences ---------- */
@@ -346,19 +408,20 @@ function renderPrefs(p) {
     <div class=field><label class=l for=p_en>Web UI when client runs</label><label><input type=checkbox id=p_en ${p["web.enabled"]?"checked":""}> enabled</label></div>
     <div class=field><label class=l for=p_svc>Run as background service</label><label><input type=checkbox id=p_svc ${p["web.service"]?"checked":""}> install &amp; start at boot <span class=muted>(needs root/Administrator)</span></label></div>
     <div class=field><label class=l for=p_addr>Listen address</label><input type=text id=p_addr size=24 value="${esc(p["web.addr"])}"><span class=muted>no built-in authentication: keep it on loopback or put it behind your reverse proxy (e.g. Pangolin)</span></div>
+    <div class=field><label class=l for=p_rep>Self-healing</label><label><input type=checkbox id=p_rep ${p["repair.auto"]?"checked":""}> Re-apply safe repairs at every boot <span class=muted>(runs in the background service; adds/repairs only, never deletes entries)</span></label></div>
     ${p.restartRequired?`<p class=err>⚠ Address changes take effect after the client/service restarts.</p>`:""}
     <div id=p_msg>${prefsMsg}</div>
     <div class=field style="margin-top:1rem"><button id=p_apply class=primary disabled>Apply</button><button id=p_revert disabled>Revert</button><span class=muted id=p_dirty></span></div></div>`;
 }
-function prefsValues() { return {"web.enabled": $("#p_en").checked, "web.addr": $("#p_addr").value.trim(), "web.service": $("#p_svc").checked}; }
+function prefsValues() { return {"web.enabled": $("#p_en").checked, "web.addr": $("#p_addr").value.trim(), "web.service": $("#p_svc").checked, "repair.auto": $("#p_rep").checked}; }
 function afterPrefs() {
   const changed = () => Object.entries(prefsValues()).filter(([k,v]) => v !== prefsOrig[k]);
   const upd = () => { const c = changed(); $("#p_apply").disabled = $("#p_revert").disabled = !c.length; $("#p_dirty").textContent = c.length ? `${c.length} unsaved change${c.length>1?"s":""}` : ""; };
-  ["#p_en","#p_svc","#p_addr"].forEach(s => $(s).addEventListener("input", upd));
-  $("#p_revert").onclick = () => { $("#p_en").checked = prefsOrig["web.enabled"]; $("#p_svc").checked = prefsOrig["web.service"]; $("#p_addr").value = prefsOrig["web.addr"]; upd(); };
+  ["#p_en","#p_svc","#p_addr","#p_rep"].forEach(s => $(s).addEventListener("input", upd));
+  $("#p_revert").onclick = () => { $("#p_en").checked = prefsOrig["web.enabled"]; $("#p_svc").checked = prefsOrig["web.service"]; $("#p_addr").value = prefsOrig["web.addr"]; $("#p_rep").checked = prefsOrig["repair.auto"]; upd(); };
   $("#p_apply").onclick = async () => {
     const c = changed(), svcOnly = c.length === 1 && c[0][0] === "web.service";
-    const order = ["web.addr", "web.enabled", "web.service"], msgs = [];
+    const order = ["web.addr", "web.enabled", "web.service", "repair.auto"], msgs = [];
     $("#p_apply").disabled = true;
     for (const k of order) {
       const e = c.find(x => x[0] === k); if (!e) continue;
@@ -372,7 +435,7 @@ function afterPrefs() {
 }
 
 /* ---------- page plumbing ---------- */
-const after = { chain: afterChain, background: afterBackground, prefs: afterPrefs };
+const after = { grub: afterGrub, chain: afterChain, background: afterBackground, prefs: afterPrefs };
 async function load() {
   localStorage.setItem("ub.tab", current);
   const [title, render] = views[current], main = $("#main");

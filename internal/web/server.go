@@ -42,6 +42,10 @@ func Handler(runningAddr string) http.Handler {
 	mux.Handle("/api/boot", jsonHandler(func() (any, error) { return boot.Detect() }))
 	mux.Handle("/api/chain", jsonHandler(func() (any, error) { return bootchain.Collect() }))
 	mux.Handle("/api/repair", jsonHandler(func() (any, error) { return bootctl.ScanRepair() }))
+	mux.Handle("/api/grub", jsonHandler(func() (any, error) {
+		st, err := bootctl.GrubSettings()
+		return map[string]any{"settings": st, "colors": bootctl.GrubColors}, err
+	}))
 	mux.HandleFunc("/api/action", actionHandler)
 	mux.HandleFunc("/api/fs", fsHandler)
 	mux.HandleFunc("/api/stat", statHandler)
@@ -101,7 +105,8 @@ func Serve(c config.Config, logf func(format string, a ...any)) error {
 func prefsView(c config.Config, running string) map[string]any {
 	return map[string]any{"web.enabled": c.WebEnabled, "web.addr": c.WebAddr, "web.service": c.WebService,
 		"restartRequired": c.WebAddr != running, "background.path": c.BgPath, "background.res": c.BgRes,
-		"login.path": c.LoginPath, "login.res": c.LoginRes}
+		"login.path": c.LoginPath, "login.res": c.LoginRes,
+		"background.rotate": c.BgRotate, "login.rotate": c.LoginRotate, "repair.auto": c.RepairAuto}
 }
 
 // prefsHandler: GET returns preferences; POST {"key":..,"value":..} updates one

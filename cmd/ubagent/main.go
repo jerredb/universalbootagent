@@ -61,7 +61,9 @@ func serve(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return web.Serve(c, func(f string, a ...any) { fmt.Fprintf(out, f, a...) })
+	logf := func(f string, a ...any) { fmt.Fprintf(out, f, a...) }
+	go bootctl.RunBootTasks(c, logf)
+	return web.Serve(c, logf)
 }
 
 // ui is the interactive client: it serves the web UI for as long as it runs

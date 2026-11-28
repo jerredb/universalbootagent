@@ -18,7 +18,13 @@ type Config struct {
 	BgPath     string `json:"bgPath"`     // last chosen background image/folder
 	BgRes      string `json:"bgRes"`
 	LoginPath  string `json:"loginPath"` // last chosen login screen background image/folder
-	LoginRes   string `json:"loginRes"`  // last chosen background resolution (WxH or empty = auto)
+	LoginRes   string `json:"loginRes"`
+
+	BgRotate    bool   `json:"bgRotate"`    // pick a different image from BgPath (a folder) on every boot
+	LoginRotate bool   `json:"loginRotate"` // same for the login screen
+	BgLast      string `json:"bgLast"`      // image currently installed by rotation
+	LoginLast   string `json:"loginLast"`
+	RepairAuto  bool   `json:"repairAuto"` // re-apply safe repairs automatically at every boot  // last chosen background resolution (WxH or empty = auto)
 }
 
 func Default() Config {
@@ -71,7 +77,7 @@ func (c Config) Save() error {
 	return os.WriteFile(p, b, 0o600)
 }
 
-var keys = []string{"web.enabled", "web.addr", "web.service", "background.path", "background.res", "login.path", "login.res"}
+var keys = []string{"web.enabled", "web.addr", "web.service", "background.path", "background.res", "login.path", "login.res", "background.rotate", "login.rotate", "repair.auto"}
 
 func (c Config) Get(k string) (string, error) {
 	switch k {
@@ -89,21 +95,34 @@ func (c Config) Get(k string) (string, error) {
 		return c.LoginPath, nil
 	case "login.res":
 		return c.LoginRes, nil
+	case "background.rotate":
+		return strconv.FormatBool(c.BgRotate), nil
+	case "login.rotate":
+		return strconv.FormatBool(c.LoginRotate), nil
+	case "repair.auto":
+		return strconv.FormatBool(c.RepairAuto), nil
 	}
 	return "", fmt.Errorf("unknown preference %q (keys: %v)", k, keys)
 }
 
 func (c *Config) Set(k, v string) error {
 	switch k {
-	case "web.enabled", "web.service":
+	case "web.enabled", "web.service", "background.rotate", "login.rotate", "repair.auto":
 		b, err := strconv.ParseBool(v)
 		if err != nil {
 			return fmt.Errorf("%s expects true/false", k)
 		}
-		if k == "web.enabled" {
+		switch k {
+		case "web.enabled":
 			c.WebEnabled = b
-		} else {
+		case "web.service":
 			c.WebService = b
+		case "background.rotate":
+			c.BgRotate = b
+		case "login.rotate":
+			c.LoginRotate = b
+		case "repair.auto":
+			c.RepairAuto = b
 		}
 	case "web.addr":
 		c.WebAddr = v

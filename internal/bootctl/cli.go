@@ -52,6 +52,12 @@ func Commands() []command.Command {
 		})},
 		{Name: "repair", Short: "Find boot problems and fix them: repair [--safe | --fix 1,2] [--apply]", Run: runRepair},
 		{Name: "background", Short: "Pick/scale a GRUB background and colours: background --dir D [--resolution WxH] [--apply]", Run: backgroundCmd("background", PlanBackground)},
+		{Name: "rotate", Short: "Swap the boot menu/login background for another image from the saved folder: rotate background|login [--apply]", Run: wrap("rotate", func(a []string, fs *flag.FlagSet) (Plan, error) {
+			if len(a) != 1 {
+				return Plan{}, fmt.Errorf("usage: rotate background|login")
+			}
+			return PlanRotate(a[0])
+		})},
 		{Name: "loginbackground", Short: "Set the SDDM/LightDM login screen background: loginbackground --dir D [--resolution WxH] [--apply]", Run: backgroundCmd("loginbackground", PlanLoginBackground)},
 	}
 }

@@ -42,3 +42,10 @@ A backup of the firmware/BCD config (or `/etc/default/grub`) is saved under the 
 
 The web UI exposes the same operations (reorder buttons, Make default, Boot once, Repair and Background tabs), each with a preview and explicit Apply.
 Linux/GRUB/efibootmgr paths are tested; Windows (bcdedit) paths and automatic repair are not yet verified/implemented.
+
+## Rotation, self-healing and GRUB settings
+
+- **Theme**: system/light/dark selector at the top right of the web UI.
+- **Rotate backgrounds**: tick *Rotate* on the Background tab (folder path required, apply once first). When the service starts, a different image of the same light/dark tone is installed; `ubagent rotate background|login [--apply]` does it by hand.
+- **Self-healing**: Preferences → *Re-apply safe repairs at every boot* re-runs safe repairs when the service starts, for firmware that forgets its boot entries. Repairs now re-scan to verify.
+- **GRUB tab**: timeout, style, kernel options, resolution, colours, font (.pf2 or converted TTF/OTF), theme; written to the managed block of `/etc/default/grub`, then grub.cfg is regenerated.

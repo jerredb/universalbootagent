@@ -49,6 +49,12 @@ func Action(name string, args []string, apply bool) (ActionResult, error) {
 		if err = need(1); err == nil {
 			p, err = PlanGrubOnce(args[0], name == "grub-once-reboot")
 		}
+	case "grub-settings":
+		p, err = PlanGrubSettings(args)
+	case "rotate":
+		if err = need(1); err == nil {
+			p, err = PlanRotate(args[0])
+		}
 	case "grub-regen":
 		p, err = PlanGrubRegen()
 	case "repair-fix":
@@ -106,7 +112,26 @@ func Action(name string, args []string, apply bool) (ActionResult, error) {
 		res.Applied, res.Output = err == nil, buf.String()
 		if err != nil {
 			res.Error = err.Error()
+		} else if name == "repair-fix" {
+			res.Output += verifyRepair(p.Title)
 		}
 	}
 	return res, nil
+}
+
+// verifyRepair re-scans after a repair so a fix that did not stick is reported
+// instead of silently reappearing later.
+func verifyRepair(fixTitle string) string {
+	fs, err := ScanRepair()
+	if err != nil {
+		return "\nCould not re-scan to verify: " + err.Error() + "\n"
+	}
+	for _, f := range fs {
+		if f.Fix != nil && f.Fix.Title == fixTitle {
+			return "\nVERIFY: the problem is still reported after the fix (" + f.Title + ").\n" +
+				"Some firmware discards or rewrites its boot entries at reboot. Enable \"Re-apply safe repairs at every boot\" in Preferences (background service) to keep them in place.\n"
+		}
+	}
+	return "\nVerified: the problem no longer appears.\n" +
+		"If it comes back after a reboot, the firmware or another OS is resetting it; enable \"Re-apply safe repairs at every boot\" in Preferences.\n"
 }
