@@ -62,6 +62,7 @@ func Handler(runningAddr string) http.Handler {
 		st, err := service.Status()
 		return map[string]string{"status": st}, err
 	}))
+	registerFleet(mux)
 	sub, _ := fs.Sub(staticFS, "static")
 	mux.Handle("/", http.FileServer(http.FS(sub)))
 
@@ -72,7 +73,7 @@ func Handler(runningAddr string) http.Handler {
 			http.Error(w, "forbidden: same-origin JSON requests only", http.StatusForbidden)
 			return
 		}
-		mux.ServeHTTP(w, r)
+		keyGuard(mux).ServeHTTP(w, r)
 	})
 }
 
@@ -113,7 +114,8 @@ func prefsView(c config.Config, running string) map[string]any {
 	return map[string]any{"web.enabled": c.WebEnabled, "web.addr": c.WebAddr, "web.service": c.WebService,
 		"restartRequired": c.WebAddr != running, "background.path": c.BgPath, "background.res": c.BgRes,
 		"login.path": c.LoginPath, "login.res": c.LoginRes,
-		"background.rotate": c.BgRotate, "login.rotate": c.LoginRotate, "repair.auto": c.RepairAuto}
+		"background.rotate": c.BgRotate, "login.rotate": c.LoginRotate, "repair.auto": c.RepairAuto,
+		"fleet.manager": c.FleetManager, "fleet.key.set": c.FleetKey != ""}
 }
 
 // prefsHandler: GET returns preferences; POST {"key":..,"value":..} updates one

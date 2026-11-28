@@ -64,6 +64,7 @@
 <body>
 <header>
   <h1>Universal Boot Agent</h1>
+  <a id=back href="/" style="display:none">← Fleet</a>
   <nav id="nav"></nav>
   <select id="theme" title="Colour theme"><option value="auto">◐ System</option><option value="light">☀ Light</option><option value="dark">☾ Dark</option></select>
   <button id="refresh" title="Reload">⟳</button>
@@ -74,6 +75,7 @@ const themeSel = document.getElementById("theme");
 function applyTheme(t) { document.documentElement.style.colorScheme = t === "auto" ? "light dark" : t; }
 themeSel.value = localStorage.getItem("ub.theme") || "auto"; applyTheme(themeSel.value);
 themeSel.onchange = () => { localStorage.setItem("ub.theme", themeSel.value); applyTheme(themeSel.value); };
+const BASE = (location.pathname.match(/^\/h\/[^/]+/) || [""])[0];
 const views = {
   chain: ["Boot sequence", renderChain],
   disks: ["Disks", renderDisks],
@@ -90,7 +92,7 @@ const human = b => { let u=["B","KiB","MiB","GiB","TiB"],i=0; while(b>=1024&&i<4
 
 async function api(url, body) {
   const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-UBAgent":"1"}, body:JSON.stringify(body)};
-  const r = await fetch(url, opt);
+  const r = await fetch(BASE + url, opt);
   let d; try { d = await r.json(); } catch { d = {error: r.statusText}; }
   return [r.ok, d];
 }
@@ -113,12 +115,13 @@ function openModal({title, body, footer = "", wide = false, onClose}) {
 document.addEventListener("keydown", e => { if (e.key === "Escape" && modals.length) modals[modals.length-1].close(); });
 
 /* ---------- plan preview / apply ---------- */
-async function act(action, args, onDone) {
-  const [ok, d] = await api("/api/action", {action, args, apply:false});
+async function act(action, args, onDone, custom) {
+  const call = apply => custom ? api(custom.url, custom.body(apply)) : api("/api/action", {action, args, apply});
+  const [ok, d] = await call(false);
   if (!ok) { const m = openModal({title:"Cannot continue", body:`<p class=err>${esc(d.error)}</p>`, footer:`<button id=c>Close</button>`}); m.$("#c").onclick = m.close; return; }
   const p = d.plan, bg = d.background;
   const bgHtml = !bg ? "" : `<p class=muted>Resolution <b>${esc(bg.resolution)}</b> (${esc(bg.source)}) · colours <b>${esc(bg.palette.normal)}</b> / <b>${esc(bg.palette.highlight)}</b></p>
-    <div class=prev><img src="/api/preview?w=480&path=${encodeURIComponent(bg.chosen)}" alt=""><div class=muted><code>${esc(bg.chosen)}</code></div></div>
+    <div class=prev><img src="${BASE}/api/preview?w=480&path=${encodeURIComponent(bg.chosen)}" alt=""><div class=muted><code>${esc(bg.chosen)}</code></div></div>
     ${(bg.ranking||[]).map(c=>`<div class=muted>${c.score} — <code>${esc(c.path)}</code> ${esc((c.reasons||[]).join("; "))}</div>`).join("")}`;
   const m = openModal({
     title: p.title,
@@ -131,7 +134,7 @@ async function act(action, args, onDone) {
   m.$("#cancel").onclick = m.close;
   m.$("#apply").onclick = async () => {
     const b = m.$("#apply"); b.disabled = true; b.textContent = "Applying…";
-    const [ok2, r] = await api("/api/action", {action, args, apply:true});
+    const [ok2, r] = await call(true);
     const out = m.$("#out"); out.hidden = false;
     out.textContent = ok2 ? (r.error ? "FAILED: " + r.error + "\n" : "Done.\n") + (r.output||"") : r.error;
     applied = ok2 && !r.error; b.remove(); m.$("#cancel").textContent = "Close";
@@ -173,14 +176,14 @@ function pickPath({title = "Choose a path", mode = "any", start = ""} = {}) {
       const pv = m.$("#prev"), selEnt = entries.find(e => join(cur,e.name) === sel);
       if (selEnt && selEnt.image) {
         const [, s] = await api("/api/stat?path=" + encodeURIComponent(sel));
-        pv.innerHTML = `<img src="/api/preview?w=480&path=${encodeURIComponent(sel)}" alt=""><div class=muted>${esc(selEnt.name)} · ${s.width?s.width+"×"+s.height+" · ":""}${human(selEnt.size)}</div>`;
+        pv.innerHTML = `<img src="${BASE}/api/preview?w=480&path=${encodeURIComponent(sel)}" alt=""><div class=muted>${esc(selEnt.name)} · ${s.width?s.width+"×"+s.height+" · ":""}${human(selEnt.size)}</div>`;
         return;
       }
       const dir = selEnt && selEnt.dir ? sel : cur;
       let imgs = entries.filter(e => e.image).map(e => join(cur, e.name));
       if (dir !== cur) { const [ok, d] = await api("/api/fs?path=" + encodeURIComponent(dir)); imgs = ok ? d.entries.filter(e=>e.image).map(e=>join(d.path,e.name)) : []; }
       pv.innerHTML = `<div class=muted style="margin-bottom:.4rem">${imgs.length} image${imgs.length==1?"":"s"} in <code>${esc(dir)}</code></div>
-        <div class=grid>${imgs.slice(0,18).map(p=>`<div class=th data-p="${esc(p)}" title="${esc(p)}"><img loading=lazy src="/api/preview?w=160&path=${encodeURIComponent(p)}" alt="">${esc(p.split(/[\\/]/).pop())}</div>`).join("")}</div>
+        <div class=grid>${imgs.slice(0,18).map(p=>`<div class=th data-p="${esc(p)}" title="${esc(p)}"><img loading=lazy src="${BASE}/api/preview?w=160&path=${encodeURIComponent(p)}" alt="">${esc(p.split(/[\\/]/).pop())}</div>`).join("")}</div>
         ${imgs.length>18?`<div class=muted>…and ${imgs.length-18} more</div>`:""}`;
     }
     m.$("#list").onclick = e => { const d = e.target.closest("[data-i]"); if (d) { const en = entries[+d.dataset.i]; sel = join(cur, en.name); draw(); } };
@@ -344,10 +347,10 @@ async function showBgPreview(k) {
   if (!p) { box.innerHTML = ""; return; }
   const [ok, s] = await api("/api/stat?path=" + encodeURIComponent(p));
   if (!ok) { box.innerHTML = `<p class=err>${esc(s.error)}</p>`; return; }
-  if (!s.dir) { box.innerHTML = `<img src="/api/preview?w=480&path=${encodeURIComponent(p)}" alt=""><div class=muted>${s.width?s.width+"×"+s.height+" · ":""}${human(s.size)}</div>`; return; }
+  if (!s.dir) { box.innerHTML = `<img src="${BASE}/api/preview?w=480&path=${encodeURIComponent(p)}" alt=""><div class=muted>${s.width?s.width+"×"+s.height+" · ":""}${human(s.size)}</div>`; return; }
   const [, d] = await api("/api/fs?path=" + encodeURIComponent(p));
   const imgs = (d.entries||[]).filter(e=>e.image);
-  box.innerHTML = `<div class=muted>${imgs.length} image${imgs.length==1?"":"s"} in this folder</div><div class=grid>${imgs.slice(0,12).map(e=>`<div class=th title="${esc(e.name)}"><img loading=lazy src="/api/preview?w=160&path=${encodeURIComponent(d.path+"/"+e.name)}" alt="">${esc(e.name)}</div>`).join("")}</div>`;
+  box.innerHTML = `<div class=muted>${imgs.length} image${imgs.length==1?"":"s"} in this folder</div><div class=grid>${imgs.slice(0,12).map(e=>`<div class=th title="${esc(e.name)}"><img loading=lazy src="${BASE}/api/preview?w=160&path=${encodeURIComponent(d.path+"/"+e.name)}" alt="">${esc(e.name)}</div>`).join("")}</div>`;
 }
 // remembered server-side so it survives reloads and is shared by every browser
 async function saveBg(k) {
@@ -435,19 +438,21 @@ function renderPrefs(p) {
     <div class=field><label class=l for=p_svc>Run as background service</label><label><input type=checkbox id=p_svc ${p["web.service"]?"checked":""}> install &amp; start at boot <span class=muted>(needs root/Administrator)</span></label></div>
     <div class=field><label class=l for=p_addr>Listen address</label><input type=text id=p_addr size=24 value="${esc(p["web.addr"])}"><span class=muted>no built-in authentication: keep it on loopback or put it behind your reverse proxy (e.g. Pangolin)</span></div>
     <div class=field><label class=l for=p_rep>Self-healing</label><label><input type=checkbox id=p_rep ${p["repair.auto"]?"checked":""}> Re-apply safe repairs at every boot <span class=muted>(runs in the background service; adds/repairs only, never deletes entries)</span></label></div>
+    <div class=field><label class=l for=p_fm>Fleet</label><label><input type=checkbox id=p_fm ${p["fleet.manager"]?"checked":""}> Act as fleet manager <span class=muted>(adds a Fleet tab to scan, deploy to and open other hosts)</span></label></div>
+    <div class=field><label class=l for=p_fk>Fleet key</label><input type=password id=p_fk size=24 placeholder="${p["fleet.key.set"]?"(set — type to replace)":"(none)"}" autocomplete=off><span class=muted>when set, other machines must send it; managers add it automatically. Direct browser access from the LAN is then blocked: use the manager's Open UI.</span></div>
     ${p.restartRequired?`<p class=err>⚠ Address changes take effect after the client/service restarts.</p>`:""}
     <div id=p_msg>${prefsMsg}</div>
     <div class=field style="margin-top:1rem"><button id=p_apply class=primary disabled>Apply</button><button id=p_revert disabled>Revert</button><span class=muted id=p_dirty></span></div></div>`;
 }
-function prefsValues() { return {"web.enabled": $("#p_en").checked, "web.addr": $("#p_addr").value.trim(), "web.service": $("#p_svc").checked, "repair.auto": $("#p_rep").checked}; }
+function prefsValues() { return {"web.enabled": $("#p_en").checked, "web.addr": $("#p_addr").value.trim(), "web.service": $("#p_svc").checked, "repair.auto": $("#p_rep").checked, "fleet.manager": $("#p_fm").checked, "fleet.key": $("#p_fk").value.trim() || (prefsOrig["fleet.key"] ?? "")}; }
 function afterPrefs() {
   const changed = () => Object.entries(prefsValues()).filter(([k,v]) => v !== prefsOrig[k]);
   const upd = () => { const c = changed(); $("#p_apply").disabled = $("#p_revert").disabled = !c.length; $("#p_dirty").textContent = c.length ? `${c.length} unsaved change${c.length>1?"s":""}` : ""; };
-  ["#p_en","#p_svc","#p_addr","#p_rep"].forEach(s => $(s).addEventListener("input", upd));
-  $("#p_revert").onclick = () => { $("#p_en").checked = prefsOrig["web.enabled"]; $("#p_svc").checked = prefsOrig["web.service"]; $("#p_addr").value = prefsOrig["web.addr"]; $("#p_rep").checked = prefsOrig["repair.auto"]; upd(); };
+  ["#p_en","#p_svc","#p_addr","#p_rep","#p_fm","#p_fk"].forEach(s => $(s).addEventListener("input", upd));
+  $("#p_revert").onclick = () => { $("#p_en").checked = prefsOrig["web.enabled"]; $("#p_svc").checked = prefsOrig["web.service"]; $("#p_addr").value = prefsOrig["web.addr"]; $("#p_rep").checked = prefsOrig["repair.auto"]; $("#p_fm").checked = prefsOrig["fleet.manager"]; $("#p_fk").value = ""; upd(); };
   $("#p_apply").onclick = async () => {
     const c = changed(), svcOnly = c.length === 1 && c[0][0] === "web.service";
-    const order = ["web.addr", "web.enabled", "web.service", "repair.auto"], msgs = [];
+    const order = ["web.addr", "web.enabled", "web.service", "repair.auto", "fleet.manager", "fleet.key"], msgs = [];
     $("#p_apply").disabled = true;
     for (const k of order) {
       const e = c.find(x => x[0] === k); if (!e) continue;
@@ -460,6 +465,52 @@ function afterPrefs() {
   upd();
 }
 
+
+/* ---------- fleet manager ---------- */
+let fleetHosts = [], fleetFound = [], fleetMsg = "";
+const stTag = {healthy:"ok", outdated:"warn", unhealthy:"warn", offline:"bad", "auth-failed":"bad"};
+function renderFleet(d) {
+  fleetHosts = d.hosts || [];
+  const rows = fleetHosts.map(h => `<tr><td><input type=checkbox class=fsel data-id="${esc(h.id)}"></td><td>${esc(h.name||h.id)}</td><td><code>${esc(h.addr)}</code></td>
+    <td><span class="tag ${stTag[h.status]||"grey"}">${esc(h.status||"unknown")}</span></td><td>${esc(h.version||"")} <span class=muted>${esc(h.os||"")}/${esc(h.arch||"")}</span></td>
+    <td class=muted>${esc(h.detail||"")}</td>
+    <td><button data-open="${esc(h.id)}">Open UI</button> <button data-rm="${esc(h.id)}">Remove</button></td></tr>`).join("");
+  const found = fleetFound.map(f => `<tr><td><code>${esc(f.ip)}</code></td><td>${f.agent?`agent ${esc(f.hello.version)} (${esc(f.hello.name)})`:"no agent"}</td><td>${f.ssh?"SSH":""}</td>
+    <td>${f.managed?'<span class=muted>managed</span>':(f.agent?`<button data-add="${esc(f.ip)}">Add</button>`:"")}${f.ssh&&!f.agent?`<button data-dep="${esc(f.ip)}">Deploy…</button>`:""}</td></tr>`).join("");
+  return `<div class=card><p class=muted>Hosts running a ubagent. Deploy uses SSH key login + root/passwordless sudo on Linux targets.</p>
+    <div class=field><button id=f_ref>⟳ Check health</button> <input id=f_cidr placeholder="192.168.1.0/24" size=18> <button id=f_scan>Scan subnet</button>
+    <input id=f_addr placeholder="host[:port]" size=18> <input id=f_key placeholder="fleet key (if set)" size=16 type=password> <button id=f_addh>Add host</button></div>
+    <div id=f_msg>${fleetMsg}</div>
+    ${found?`<h3>Scan results</h3><table>${found}</table>`:""}
+    <table><tr><th></th><th>Name</th><th>Address</th><th>Status</th><th>Version</th><th>Detail</th><th></th></tr>${rows||'<tr><td colspan=7 class=muted>No hosts yet — scan a subnet or add one.</td></tr>'}</table>
+    <h3>Run on selected hosts</h3><div class=field><input id=f_act placeholder="action, e.g. check-fix" size=24> <input id=f_args placeholder="args (space separated)" size=24> <button id=f_run>Preview</button> <button id=f_runa class=primary>Apply</button></div></div>`;
+}
+function afterFleet() {
+  const main = $("#main"), sel = () => [...main.querySelectorAll(".fsel:checked")].map(x => x.dataset.id);
+  const say = (m, bad) => { $("#f_msg").innerHTML = `<div class="${bad?"err":"okc"}">${esc(m)}</div>`; fleetMsg = $("#f_msg").innerHTML; };
+  const deploy = ip => {
+    const user = prompt("SSH user for " + ip, "root"); if (!user) return;
+    act("fleet-deploy", null, load, {url: "/api/fleet/deploy", body: apply => ({addr: ip, user, apply})});
+  };
+  main.onclick = async e => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.dataset.open) location.href = "/h/" + t.dataset.open + "/";
+    else if (t.dataset.rm) { if (confirm("Remove this host from the inventory? (the agent is left running)")) { await api("/api/fleet/remove", {id: t.dataset.rm}); load(); } }
+    else if (t.dataset.add) { const [ok, r] = await api("/api/fleet/add", {addr: t.dataset.add + ":8742"}); if (!ok) say(r.error, true); fleetFound = []; load(); }
+    else if (t.dataset.dep) deploy(t.dataset.dep);
+    else if (t.id === "f_ref") { t.disabled = true; await api("/api/fleet/refresh", {ids: sel()}); load(); }
+    else if (t.id === "f_scan") { t.disabled = true; t.textContent = "Scanning…"; const [ok, r] = await api("/api/fleet/scan", {cidr: $("#f_cidr").value.trim(), port: "8742"}); if (ok) fleetFound = r || []; else fleetMsg = `<div class=err>${esc(r.error)}</div>`; load(); }
+    else if (t.id === "f_addh") { const [ok, r] = await api("/api/fleet/add", {addr: $("#f_addr").value.trim(), key: $("#f_key").value.trim()}); if (!ok) { say(r.error, true); return; } load(); }
+    else if (t.id === "f_run" || t.id === "f_runa") {
+      const ids = sel(), action = $("#f_act").value.trim(); if (!ids.length || !action) { say("Tick hosts and enter an action", true); return; }
+      const apply = t.id === "f_runa", args = $("#f_args").value.trim().split(/\s+/).filter(Boolean);
+      t.disabled = true; const [ok, r] = await api("/api/fleet/action", {ids, action, args, apply}); t.disabled = false;
+      if (!ok) { say(r.error, true); return; }
+      openModal({title: (apply ? "Applied: " : "Preview: ") + action, wide: true, body: `<div class=bd>${r.map(x => `<h3>${esc(x.name||x.id)}</h3>` + (x.error ? `<p class=err>${esc(x.error)}</p>` : `<pre>${esc(JSON.stringify(x.result, null, 1))}</pre>`)).join("")}</div>`});
+    }
+  };
+}
+
 /* ---------- page plumbing ---------- */
 const after = { grub: afterGrub, chain: afterChain, background: afterBackground, prefs: afterPrefs };
 async function load() {
@@ -468,7 +519,7 @@ async function load() {
   main.onclick = main.onchange = null;
   try {
     let d;
-    { const [ok, r] = await api("/api/" + (current === "background" || current === "prefs" ? "prefs" : current)); if (!ok) { main.innerHTML = `<h2>${title}</h2><p class=err>${esc(r.error)}</p>`; return; } d = r; }
+    { const [ok, r] = await api("/api/" + (current === "background" || current === "prefs" ? "prefs" : current === "fleet" ? "fleet/hosts" : current)); if (!ok) { main.innerHTML = `<h2>${title}</h2><p class=err>${esc(r.error)}</p>`; return; } d = r; }
     main.innerHTML = `<h2>${title}</h2>` + render(d);
     if (after[current]) after[current]();
   } catch (e) { main.innerHTML = `<p class=err>${esc(e)}</p>`; }
@@ -481,6 +532,8 @@ document.addEventListener("click", async e => {
   const b = e.target.closest("button[data-fix]");
   if (b) act("repair-fix", [b.dataset.fix], load);
 });
+if (BASE) { $("#back").style.display = ""; $("#back").href = "/#fleet"; }
+api("/api/fleet/hosts").then(([ok]) => { if (ok && !BASE) { views.fleet = ["Fleet", renderFleet]; after.fleet = afterFleet; if (location.hash === "#fleet") current = "fleet"; nav(); if (current === "fleet") load(); } });
 nav(); load();
 </script>
 </body>

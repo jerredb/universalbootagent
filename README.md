@@ -57,3 +57,15 @@ On the Boot sequence tab, *Network boot once / + reboot / default* point the fir
 ## Check entries
 
 *Check entries* on the Boot sequence tab (or `ubagent check [id ...]`) inspects the ticked firmware entries, or all when none are ticked: missing partitions/loaders, inactive or duplicate entries, shim without GRUB, and GRUB stubs whose `grub.cfg` is missing or names a filesystem UUID that no longer exists (the cause of "ends up in the GRUB command line"). Needs root to read unmounted EFI partitions. Where a matching Linux install is found, a one-click fix repoints/creates the stub (backup first).
+
+## Fleet manager
+
+Enable **Preferences → Act as fleet manager** (or `ubagent prefs set fleet.manager true`) to get a **Fleet** tab:
+
+- **Scan subnet** (private IPv4 CIDR, /20 or smaller) finds agents (port 8742) and SSH-reachable hosts.
+- **Health** per host: healthy / outdated / unhealthy / offline / auth-failed.
+- **Deploy…** copies this binary over SSH to a Linux host and installs it as a service on `0.0.0.0:8742` with a generated fleet key. Needs SSH key login and root or passwordless sudo; for other architectures place `ubagent-linux-<arch>` beside the binary. CLI: `ubagent fleet deploy <host> --user U [--apply]`.
+- **Open UI** proxies the host's full web UI at `/h/<id>/` (the manager adds the key).
+- **Run on selected hosts** previews/applies any action on several hosts at once.
+
+Security: an agent with `fleet.key` rejects non-loopback requests lacking the `X-UBAgent-Key` header (except `/api/hello`), so browse it through the manager. Windows targets are not supported yet.

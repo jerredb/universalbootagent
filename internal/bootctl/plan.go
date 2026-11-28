@@ -48,6 +48,11 @@ func (p Plan) Execute(out io.Writer) error {
 	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		return fmt.Errorf("changing boot configuration requires root (re-run with sudo)")
 	}
+	return p.ExecuteUnprivileged(out)
+}
+
+// ExecuteUnprivileged runs the steps without the root check (e.g. remote deployment over SSH).
+func (p Plan) ExecuteUnprivileged(out io.Writer) error {
 	for i, s := range p.Steps {
 		fmt.Fprintf(out, "[%d/%d] %s\n", i+1, len(p.Steps), s.Desc)
 		var err error

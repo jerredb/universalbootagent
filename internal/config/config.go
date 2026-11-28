@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -20,11 +21,13 @@ type Config struct {
 	LoginPath  string `json:"loginPath"` // last chosen login screen background image/folder
 	LoginRes   string `json:"loginRes"`
 
-	BgRotate    bool   `json:"bgRotate"`    // pick a different image from BgPath (a folder) on every boot
-	LoginRotate bool   `json:"loginRotate"` // same for the login screen
-	BgLast      string `json:"bgLast"`      // image currently installed by rotation
-	LoginLast   string `json:"loginLast"`
-	RepairAuto  bool   `json:"repairAuto"` // re-apply safe repairs automatically at every boot  // last chosen background resolution (WxH or empty = auto)
+	BgRotate     bool   `json:"bgRotate"`    // pick a different image from BgPath (a folder) on every boot
+	LoginRotate  bool   `json:"loginRotate"` // same for the login screen
+	BgLast       string `json:"bgLast"`      // image currently installed by rotation
+	LoginLast    string `json:"loginLast"`
+	FleetManager bool   `json:"fleetManager"` // show the Fleet tab: scan, deploy to and manage other hosts
+	FleetKey     string `json:"fleetKey"`     // when set, non-loopback requests must send it (X-UBAgent-Key)
+	RepairAuto   bool   `json:"repairAuto"`   // re-apply safe repairs automatically at every boot  // last chosen background resolution (WxH or empty = auto)
 }
 
 func Default() Config {
@@ -77,7 +80,7 @@ func (c Config) Save() error {
 	return os.WriteFile(p, b, 0o600)
 }
 
-var keys = []string{"web.enabled", "web.addr", "web.service", "background.path", "background.res", "login.path", "login.res", "background.rotate", "login.rotate", "repair.auto"}
+var keys = []string{"web.enabled", "web.addr", "web.service", "background.path", "background.res", "login.path", "login.res", "background.rotate", "login.rotate", "repair.auto", "fleet.manager", "fleet.key"}
 
 func (c Config) Get(k string) (string, error) {
 	switch k {
@@ -101,13 +104,20 @@ func (c Config) Get(k string) (string, error) {
 		return strconv.FormatBool(c.LoginRotate), nil
 	case "repair.auto":
 		return strconv.FormatBool(c.RepairAuto), nil
+	case "fleet.manager":
+		return strconv.FormatBool(c.FleetManager), nil
+	case "fleet.key":
+		if c.FleetKey != "" {
+			return "(set)", nil
+		}
+		return "", nil
 	}
 	return "", fmt.Errorf("unknown preference %q (keys: %v)", k, keys)
 }
 
 func (c *Config) Set(k, v string) error {
 	switch k {
-	case "web.enabled", "web.service", "background.rotate", "login.rotate", "repair.auto":
+	case "web.enabled", "web.service", "background.rotate", "login.rotate", "repair.auto", "fleet.manager":
 		b, err := strconv.ParseBool(v)
 		if err != nil {
 			return fmt.Errorf("%s expects true/false", k)
@@ -123,7 +133,14 @@ func (c *Config) Set(k, v string) error {
 			c.LoginRotate = b
 		case "repair.auto":
 			c.RepairAuto = b
+		case "fleet.manager":
+			c.FleetManager = b
 		}
+	case "fleet.key":
+		if len(v) > 128 || strings.ContainsAny(v, " \t\r\n'\"") {
+			return fmt.Errorf("fleet.key must be at most 128 characters without spaces or quotes")
+		}
+		c.FleetKey = v
 	case "web.addr":
 		c.WebAddr = v
 	case "background.path":
