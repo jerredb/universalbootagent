@@ -5,23 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Universal Boot Agent</title>
 <style>
-  :root { color-scheme: light dark; --b:#8884; --accent:#2f81f7; }
-  body { font: 14px/1.45 system-ui, sans-serif; margin: 0; }
-  header { padding: .8rem 1.2rem; border-bottom: 1px solid var(--b); display:flex; gap:1rem; align-items:center; }
-  header h1 { font-size: 1.1rem; margin: 0; flex: 1; }
-  nav button { font: inherit; padding: .3rem .8rem; border: 1px solid var(--b); background: none; color: inherit; cursor: pointer; }
+  :root { color-scheme: light dark; --b:#8884; --accent:#2f81f7; --bg:Canvas; --soft:#8881; --ok:#2da44e; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 0; background: var(--bg); }
+  header { padding: .7rem 1.2rem; border-bottom: 1px solid var(--b); display:flex; gap:1rem; align-items:center; position: sticky; top:0; background: var(--bg); z-index: 5; }
+  header h1 { font-size: 1.1rem; margin: 0; flex: 0 0 auto; }
+  nav { flex: 1; display:flex; gap:.3rem; flex-wrap: wrap; }
+  button, input[type=text] { font: inherit; color: inherit; }
+  button { padding: .3rem .8rem; border: 1px solid var(--b); border-radius: 6px; background: var(--soft); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
   nav button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
-  main { padding: 1.2rem; max-width: 1000px; }
-  .card { border: 1px solid var(--b); border-radius: 6px; padding: .7rem 1rem; margin-bottom: .8rem; }
-  .card h3 { margin: 0 0 .3rem; font-size: 1rem; }
-  .tag { font-size: .75rem; padding: 0 .4rem; border-radius: 3px; background: var(--accent); color:#fff; margin-left:.4rem; }
-  .tag.warn { background: #d29922; }
-  .muted { opacity: .7; } code { font-family: ui-monospace, monospace; }
-  ul.entries { list-style: none; padding-left: 1rem; margin: .3rem 0; }
-  li.def > span { font-weight: 600; } li.def > span::before { content: "★ "; color: var(--accent); }
-  table { border-collapse: collapse; width: 100%; } td, th { text-align:left; padding: .2rem .6rem; border-bottom: 1px solid var(--b); }
-  pre { overflow: auto; background: #8881; padding: .6rem; }
-  .err { color: #f85149; }
+  input[type=text] { padding: .3rem .5rem; border: 1px solid var(--b); border-radius: 6px; background: var(--bg); }
+  main { padding: 1.2rem; max-width: 1150px; margin: 0 auto; }
+  h2 { margin-top: 0; }
+  .card { border: 1px solid var(--b); border-radius: 8px; padding: .8rem 1rem; margin-bottom: .9rem; }
+  .card h3 { margin: 0 0 .4rem; font-size: 1rem; }
+  .tag { display:inline-block; font-size: .72rem; padding: 0 .45rem; border-radius: 10px; background: var(--accent); color:#fff; margin-left:.3rem; white-space: nowrap; }
+  .tag.warn { background: var(--warn); } .tag.ok { background: var(--ok); } .tag.bad { background: var(--bad); } .tag.grey { background: #888; }
+  .muted { opacity: .7; } code { font-family: ui-monospace, monospace; font-size: .92em; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align:left; padding: .35rem .6rem; border-bottom: 1px solid var(--b); vertical-align: middle; }
+  th { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+  pre { overflow: auto; background: var(--soft); padding: .6rem; border-radius: 6px; max-height: 40vh; }
+  .err { color: var(--bad); } .okc { color: var(--ok); }
+  .toolbar { display:flex; gap:.5rem; flex-wrap: wrap; align-items:center; padding: .6rem .8rem; border: 1px solid var(--b); border-radius: 8px; margin-bottom: .6rem; background: var(--soft); position: sticky; top: 3.4rem; z-index: 4; backdrop-filter: blur(6px); }
+  .toolbar .sp { flex: 1; } .toolbar .count { opacity: .7; font-size: .85rem; }
+  table.seq tr.row { cursor: pointer; } table.seq tr.row:hover { background: var(--soft); }
+  table.seq tr.row.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  table.seq tr.def td:nth-child(3) { font-weight: 600; } table.seq td .muted { font-weight: 400; }
+  table.seq td.num { width: 2.5rem; text-align:center; font-weight: 700; opacity: .8; }
+  table.seq td.chk, table.seq th.chk { width: 2rem; text-align:center; }
+  input[type=checkbox], input[type=radio] { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(130px,1fr)); gap:.5rem; }
+  .grid .th { border:2px solid transparent; border-radius: 6px; padding: 2px; cursor:pointer; text-align:center; font-size:.75rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .grid .th:hover, .grid .th.on { border-color: var(--accent); }
+  .grid img, .prev img { max-width:100%; border-radius:4px; background: repeating-conic-gradient(#8883 0 25%, transparent 0 50%) 0 0/16px 16px; }
+  .field { display:flex; gap:.6rem; align-items:center; margin:.5rem 0; flex-wrap: wrap; }
+  .field label.l { min-width: 14rem; font-weight: 600; }
+  .backdrop { position: fixed; inset: 0; background: #000a; overflow:auto; display:flex; align-items:flex-start; justify-content:center; padding: 3rem 1rem; }
+  .dlg { background: var(--bg); border: 1px solid var(--b); border-radius: 10px; width: min(820px, 100%); box-shadow: 0 10px 40px #0008; }
+  .dlg.wide { width: min(1000px, 100%); }
+  .dlg > .hd { display:flex; align-items:center; gap:.6rem; padding:.6rem .9rem; border-bottom:1px solid var(--b); }
+  .dlg > .hd h3 { margin:0; flex:1; font-size:1rem; }
+  .dlg > .bd { padding: .8rem 1rem; } .dlg > .ft { padding:.6rem 1rem; border-top:1px solid var(--b); display:flex; gap:.5rem; justify-content:flex-end; }
+  .x { border:none; background:none; font-size:1.3rem; line-height:1; padding:.1rem .5rem; }
+  .pick { display:grid; grid-template-columns: 1fr 1fr; gap: .8rem; min-height: 320px; }
+  .pick .list { max-height: 50vh; overflow:auto; border:1px solid var(--b); border-radius:6px; }
+  .pick .list div { padding:.25rem .6rem; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pick .list div:hover { background: var(--soft); } .pick .list div.on { background: var(--accent); color:#fff; } .pick .list div.dim { opacity:.4; }
+  .pick .prev { max-height: 50vh; overflow:auto; }
+  @media (max-width: 700px) { .pick { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -40,34 +76,203 @@ const views = {
   background: ["Background", renderBackground],
   prefs: ["Preferences", renderPrefs],
 };
-let chainData = null;
-let current = location.hash.slice(1) || "chain";
+let current = location.hash.slice(1) in views ? location.hash.slice(1) : "chain";
+const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const human = b => { let u=["B","KiB","MiB","GiB","TiB"],i=0; while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(1)+u[i]; };
+const human = b => { let u=["B","KiB","MiB","GiB","TiB"],i=0; while(b>=1024&&i<4){b/=1024;i++} return b.toFixed(i?1:0)+" "+u[i]; };
 
-function entries(es, grub) {
-  if (!es || !es.length) return "";
-  return "<ul class=entries>" + es.map(e =>
-    `<li class="${e.default?"def":""}"><span>${esc(e.title)}</span>${grub?` <button data-act="grub-default" data-a="${esc(e.title)}">GRUB default</button> <button data-act="grub-once" data-a="${esc(e.title)}">Once</button> <button data-act="grub-once-reboot" data-a="${esc(e.title)}">Once + reboot</button>`:""}${e.detail?` <span class=muted>(${esc(e.detail)})</span>`:""}${entries(e.sub)}</li>`).join("") + "</ul>";
+async function api(url, body) {
+  const opt = body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-UBAgent":"1"}, body:JSON.stringify(body)};
+  const r = await fetch(url, opt);
+  let d; try { d = await r.json(); } catch { d = {error: r.statusText}; }
+  return [r.ok, d];
 }
-function ctl(s, i) {
-  const ord = chainData.stages.filter(x=>x.firmware && !x.unordered).map(x=>x.id);
-  const at = ord.indexOf(s.id);
-  const swap = d => { const o = ord.slice(); [o[at], o[at+d]] = [o[at+d], o[at]]; return o.join(","); };
-  const b = (act, label, a) => `<button data-act="${act}" data-a="${esc(a)}">${label}</button> `;
-  return `<div class=ctl>` + (at > 0 ? b("order","▲ Up",swap(-1)) : "") + (at >= 0 && at < ord.length-1 ? b("order","▼ Down",swap(1)) : "") +
-    (at !== 0 ? b("default","Make default",s.id) : "") + b("bootonce","Boot once",s.id) + b("bootonce-reboot","Boot once + reboot",s.id) + `</div>`;
+
+/* ---------- modal stack: × button, Esc, and clicking outside all close ---------- */
+const modals = [];
+function openModal({title, body, footer = "", wide = false, onClose}) {
+  const bd = document.createElement("div");
+  bd.className = "backdrop"; bd.style.zIndex = 100 + modals.length;
+  bd.innerHTML = `<div class="dlg ${wide?"wide":""}" role=dialog aria-modal=true>
+    <div class=hd><h3>${esc(title)}</h3><button class=x title="Close" aria-label="Close">×</button></div>
+    <div class=bd>${body}</div>${footer?`<div class=ft>${footer}</div>`:""}</div>`;
+  document.body.appendChild(bd);
+  const m = { el: bd, $: s => $(s, bd), close() { const i = modals.indexOf(m); if (i >= 0) modals.splice(i, 1); bd.remove(); if (onClose) onClose(); } };
+  $(".x", bd).onclick = m.close;
+  bd.addEventListener("mousedown", e => { if (e.target === bd) m.close(); });
+  modals.push(m);
+  return m;
 }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && modals.length) modals[modals.length-1].close(); });
+
+/* ---------- plan preview / apply ---------- */
+async function act(action, args, onDone) {
+  const [ok, d] = await api("/api/action", {action, args, apply:false});
+  if (!ok) { const m = openModal({title:"Cannot continue", body:`<p class=err>${esc(d.error)}</p>`, footer:`<button id=c>Close</button>`}); m.$("#c").onclick = m.close; return; }
+  const p = d.plan, bg = d.background;
+  const bgHtml = !bg ? "" : `<p class=muted>Resolution <b>${esc(bg.resolution)}</b> (${esc(bg.source)}) · colours <b>${esc(bg.palette.normal)}</b> / <b>${esc(bg.palette.highlight)}</b></p>
+    <div class=prev><img src="/api/preview?w=480&path=${encodeURIComponent(bg.chosen)}" alt=""><div class=muted><code>${esc(bg.chosen)}</code></div></div>
+    ${(bg.ranking||[]).map(c=>`<div class=muted>${c.score} — <code>${esc(c.path)}</code> ${esc((c.reasons||[]).join("; "))}</div>`).join("")}`;
+  const m = openModal({
+    title: p.title,
+    body: `${(p.warnings||[]).map(w=>`<p class=err>⚠ ${esc(w)}</p>`).join("")}${p.destructive?'<p class=err><b>This is destructive (reboot or removal).</b></p>':""}${bgHtml}
+      <ol>${p.steps.map(s=>`<li>${esc(s.desc)}${s.cmd?`<br><code>${esc(s.cmd.join(" "))}</code>`:""}</li>`).join("")}</ol><pre id=out hidden></pre>`,
+    footer: `<button id=cancel>Cancel</button><button id=apply class="${p.destructive?"danger":"primary"}">Apply</button>`,
+    onClose: () => { if (applied && onDone) onDone(); },
+  });
+  let applied = false;
+  m.$("#cancel").onclick = m.close;
+  m.$("#apply").onclick = async () => {
+    const b = m.$("#apply"); b.disabled = true; b.textContent = "Applying…";
+    const [ok2, r] = await api("/api/action", {action, args, apply:true});
+    const out = m.$("#out"); out.hidden = false;
+    out.textContent = ok2 ? (r.error ? "FAILED: " + r.error + "\n" : "Done.\n") + (r.output||"") : r.error;
+    applied = ok2 && !r.error; b.remove(); m.$("#cancel").textContent = "Close";
+    if (applied) load();
+  };
+}
+
+/* ---------- file / folder picker with preview ---------- */
+function pickPath({title = "Choose a path", mode = "any", start = ""} = {}) {
+  return new Promise(resolve => {
+    let cur = "", sel = "", hidden = false, parent = "", entries = [], done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    const m = openModal({
+      title, wide: true, onClose: () => finish(null),
+      body: `<div class=field style="margin-top:0"><button id=up title="Parent folder">↑ Up</button><button id=home>Home</button>
+          <input type=text id=pp style="flex:1;min-width:12rem"><button id=go>Go</button>
+          <label><input type=checkbox id=hid> hidden</label></div>
+        <div class=pick><div class=list id=list></div><div class=prev id=prev></div></div>`,
+      footer: `<span class=muted id=hint style="flex:1;align-self:center"></span><button id=cancel>Cancel</button><button id=ok class=primary>Select</button>`,
+    });
+    const join = (d, n) => d.replace(/[\\/]+$/, "") + (d.includes("\\") && !d.includes("/") ? "\\" : "/") + n;
+    async function nav(p) {
+      const [ok, d] = await api("/api/fs?hidden=" + (hidden?1:0) + "&path=" + encodeURIComponent(p));
+      if (!ok) { m.$("#prev").innerHTML = `<p class=err>${esc(d.error)}</p>`; return; }
+      cur = d.path; parent = d.parent; entries = d.entries; sel = "";
+      m.$("#pp").value = cur; draw();
+    }
+    function draw() {
+      const fileOk = e => mode !== "dir" || e.dir;
+      m.$("#list").innerHTML = entries.map((e,i)=>`<div data-i=${i} class="${fileOk(e)?"":"dim"} ${sel===join(cur,e.name)?"on":""}">${e.dir?"📁":e.image?"🖼":"📄"} ${esc(e.name)}${e.dir?"":` <span class=muted>${human(e.size)}</span>`}</div>`).join("") || `<div class=muted>(empty)</div>`;
+      const ok = m.$("#ok"), hint = m.$("#hint");
+      const selEnt = entries.find(e => join(cur,e.name) === sel);
+      if (selEnt && !selEnt.dir) { ok.textContent = "Select file"; ok.disabled = mode === "dir"; hint.textContent = sel; }
+      else if (selEnt) { ok.textContent = "Select folder"; ok.disabled = mode === "file"; hint.textContent = sel; }
+      else { ok.textContent = mode === "file" ? "Select" : "Select this folder"; ok.disabled = mode === "file"; hint.textContent = mode === "file" ? "Pick a file" : cur; }
+      preview();
+    }
+    async function preview() {
+      const pv = m.$("#prev"), selEnt = entries.find(e => join(cur,e.name) === sel);
+      if (selEnt && selEnt.image) {
+        const [, s] = await api("/api/stat?path=" + encodeURIComponent(sel));
+        pv.innerHTML = `<img src="/api/preview?w=480&path=${encodeURIComponent(sel)}" alt=""><div class=muted>${esc(selEnt.name)} · ${s.width?s.width+"×"+s.height+" · ":""}${human(selEnt.size)}</div>`;
+        return;
+      }
+      const dir = selEnt && selEnt.dir ? sel : cur;
+      let imgs = entries.filter(e => e.image).map(e => join(cur, e.name));
+      if (dir !== cur) { const [ok, d] = await api("/api/fs?path=" + encodeURIComponent(dir)); imgs = ok ? d.entries.filter(e=>e.image).map(e=>join(d.path,e.name)) : []; }
+      pv.innerHTML = `<div class=muted style="margin-bottom:.4rem">${imgs.length} image${imgs.length==1?"":"s"} in <code>${esc(dir)}</code></div>
+        <div class=grid>${imgs.slice(0,18).map(p=>`<div class=th data-p="${esc(p)}" title="${esc(p)}"><img loading=lazy src="/api/preview?w=160&path=${encodeURIComponent(p)}" alt="">${esc(p.split(/[\\/]/).pop())}</div>`).join("")}</div>
+        ${imgs.length>18?`<div class=muted>…and ${imgs.length-18} more</div>`:""}`;
+    }
+    m.$("#list").onclick = e => { const d = e.target.closest("[data-i]"); if (d) { const en = entries[+d.dataset.i]; sel = join(cur, en.name); draw(); } };
+    m.$("#list").ondblclick = e => { const d = e.target.closest("[data-i]"); if (!d) return; const en = entries[+d.dataset.i];
+      if (en.dir) nav(join(cur, en.name)); else if (mode !== "dir") { finish(join(cur, en.name)); m.close(); } };
+    m.$("#prev").onclick = e => { const t = e.target.closest("[data-p]"); if (t && mode !== "dir") { finish(t.dataset.p); m.close(); } };
+    m.$("#up").onclick = () => nav(parent);
+    m.$("#home").onclick = () => nav("");
+    m.$("#go").onclick = () => nav(m.$("#pp").value);
+    m.$("#pp").onkeydown = e => { if (e.key === "Enter") nav(m.$("#pp").value); };
+    m.$("#hid").onchange = e => { hidden = e.target.checked; nav(cur); };
+    m.$("#cancel").onclick = m.close;
+    m.$("#ok").onclick = () => { finish(sel || cur); m.close(); };
+    nav(start);
+  });
+}
+
+/* ---------- Boot sequence ---------- */
+let chainData = null, picked = new Set();
+const ordered = () => chainData.stages.filter(s => s.firmware && !s.unordered).map(s => s.id);
+function moved(dir) {
+  const o = ordered(), S = picked;
+  if (dir < 0) { for (let i = 1; i < o.length; i++) if (S.has(o[i]) && !S.has(o[i-1])) [o[i-1], o[i]] = [o[i], o[i-1]]; }
+  else { for (let i = o.length - 2; i >= 0; i--) if (S.has(o[i]) && !S.has(o[i+1])) [o[i+1], o[i]] = [o[i], o[i+1]]; }
+  return o;
+}
+// returns null when allowed, otherwise the reason
+const rules = {
+  up:   () => { const o = ordered(); if (![...picked].some(x=>o.includes(x))) return "select entries in the boot order"; if ([...picked].some(x=>!o.includes(x))) return "unlisted entries cannot be moved"; return moved(-1).join() === o.join() ? "already at the top" : null; },
+  down: () => { const o = ordered(); if (![...picked].some(x=>o.includes(x))) return "select entries in the boot order"; if ([...picked].some(x=>!o.includes(x))) return "unlisted entries cannot be moved"; return moved(1).join() === o.join() ? "already at the bottom" : null; },
+  def:  () => picked.size !== 1 ? "select exactly one entry" : ordered()[0] === [...picked][0] ? "already the default" : null,
+  once: () => picked.size !== 1 ? "select exactly one entry" : null,
+};
+const chainActions = {
+  up:   () => act("order", moved(-1)),
+  down: () => act("order", moved(1)),
+  def:  () => act("default", [[...picked][0]]),
+  once: () => act("bootonce", [[...picked][0]]),
+  reboot: () => act("bootonce-reboot", [[...picked][0]]),
+};
+rules.reboot = rules.once;
+
+function syncChain() {
+  document.querySelectorAll("[data-sel]").forEach(c => { c.checked = picked.has(c.dataset.sel); c.closest("tr").classList.toggle("sel", c.checked); });
+  const bs = $("#tb"); if (!bs) return;
+  bs.querySelectorAll("button[data-r]").forEach(b => { const why = rules[b.dataset.r](); b.disabled = !!why; b.title = why || ""; });
+  $("#cnt").textContent = picked.size ? `${picked.size} selected` : "nothing selected";
+  const all = $("#all"); if (all) { const ids = chainData.stages.filter(s=>s.firmware).map(s=>s.id); all.checked = ids.length && ids.every(i=>picked.has(i)); }
+}
+function stageRow(s, n) {
+  const tags = [s.id===ordered()[0]&&!s.unordered?'<span class="tag">DEFAULT</span>':"", s.next?'<span class="tag warn">BootNext</span>':"", s.current?'<span class="tag ok">booted now</span>':"",
+    s.unordered?'<span class="tag grey">not in order</span>':"", s.inactive?'<span class="tag grey">inactive</span>':"", s.missingPart?'':""].join("");
+  return `<tr class="row ${s.id===ordered()[0]&&!s.unordered?"def":""}">
+    <td class=chk>${s.firmware?`<input type=checkbox data-sel="${esc(s.id)}">`:""}</td><td class=num>${n||""}</td>
+    <td>${esc(s.title)} <span class=muted>[${esc(s.id)}]</span>${(s.notes||[]).map(x=>`<div class="muted">⚠ ${esc(x)}</div>`).join("")}</td>
+    <td>${s.loader?`<code>${esc(s.loader)}</code><div class=muted>${esc(s.kind||"")}</div>`:`<span class=muted>${esc(s.kind||"—")}</span>`}</td>
+    <td class=muted>${esc(s.location||"")}</td><td>${tags}</td></tr>`;
+}
+function flatGrub(es, depth=0, out=[]) { for (const e of es||[]) { out.push({e, depth}); flatGrub(e.sub, depth+1, out); } return out; }
+let grubSel = "";
 function renderChain(d) {
-  chainData = d;
-  return `<p class=muted>${esc(d.source)}</p>` + (d.notes||[]).map(n=>`<p class=muted>note: ${esc(n)}</p>`).join("") +
-    d.stages.map((s,i)=>`<div class=card><h3>${i+1}. ${esc(s.title)} <span class=muted>[${esc(s.id)}]</span>
-      ${i==0?'<span class=tag>DEFAULT</span>':''}${s.next?'<span class=tag>BootNext</span>':''}${s.current?'<span class=tag>booted now</span>':''}</h3>
-      ${s.loader?`<div><code>${esc(s.loader)}</code> <span class=muted>${esc(s.kind)}</span></div>`:""}
-      ${s.location?`<div class=muted>on ${esc(s.location)}</div>`:""}
-      ${(s.notes||[]).map(n=>`<div class=muted>⚠ ${esc(n)}</div>`).join("")}
-      ${s.firmware?ctl(s,i):""}${entries(s.entries, /grub/.test(s.kind||""))}</div>`).join("");
+  chainData = d; picked = new Set(); grubSel = "";
+  const ord = d.stages.filter(s => s.firmware && !s.unordered), rest = d.stages.filter(s => !(s.firmware && !s.unordered));
+  const head = `<tr><th class=chk><input type=checkbox id=all title="Select all"><th>#<th>Entry<th>Loader<th>Location<th>Status</tr>`;
+  const grubs = d.stages.filter(s => /grub/.test(s.kind||"") && (s.entries||[]).length);
+  return `<p class=muted>${esc(d.source)}</p>${(d.notes||[]).map(n=>`<p class=muted>note: ${esc(n)}</p>`).join("")}
+    <div class=toolbar id=tb>
+      <button data-r=up>▲ Move up</button><button data-r=down>▼ Move down</button>
+      <button data-r=def class=primary>★ Make default</button>
+      <button data-r=once>⏭ Boot once</button><button data-r=reboot class=danger>⏻ Boot once + reboot</button>
+      <span class=sp></span><span class=count id=cnt></span></div>
+    <div class=card style="padding:0;overflow:auto"><table class=seq>${head}${ord.map((s,i)=>stageRow(s,i+1)).join("")}${rest.length?`<tr><th colspan=6 style="padding-top:1rem">Other entries</th></tr>${rest.map(s=>stageRow(s,"")).join("")}`:""}</table></div>
+    ${grubs.map((s,gi)=>`<div class=card><h3>GRUB menu <span class=muted>— ${esc(s.title)}</span></h3>
+      <div class=toolbar style="position:static"><button data-g=default class=primary disabled>★ GRUB default</button><button data-g=once disabled>⏭ Once</button><button data-g=once-reboot class=danger disabled>⏻ Once + reboot</button>
+      <span class=sp></span><button data-g=regen>↻ Regenerate grub.cfg</button></div>
+      <table>${flatGrub(s.entries).map(({e,depth})=>`<tr><td class=chk style="width:2rem">${e.sub&&e.sub.length?"":`<input type=radio name=grub value="${esc(e.title)}">`}</td>
+        <td style="padding-left:${.6+depth*1.2}rem">${e.default?"★ ":""}${esc(e.title)}${e.detail?` <span class=muted>(${esc(e.detail)})</span>`:""}</td></tr>`).join("")}</table></div>`).join("")}`;
 }
+function afterChain() {
+  $("#main").onchange = e => {
+    const t = e.target;
+    if (t.id === "all") { chainData.stages.filter(s=>s.firmware).forEach(s => t.checked ? picked.add(s.id) : picked.delete(s.id)); syncChain(); }
+    else if (t.dataset.sel) { t.checked ? picked.add(t.dataset.sel) : picked.delete(t.dataset.sel); syncChain(); }
+    else if (t.name === "grub") { grubSel = t.value; document.querySelectorAll("button[data-g]").forEach(b => b.disabled = false); }
+  };
+  $("#main").onclick = e => {
+    const b = e.target.closest("button"), row = e.target.closest("tr.row");
+    if (b && b.dataset.r) { chainActions[b.dataset.r](); return; }
+    if (b && b.dataset.g) {
+      if (b.dataset.g === "regen") return act("grub-regen", []);
+      if (!grubSel) return;
+      return act("grub-" + b.dataset.g, [grubSel]);
+    }
+    if (row && !e.target.matches("input")) { const c = $("input[data-sel]", row); if (c) { c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles:true})); } }
+  };
+  syncChain();
+}
+
+/* ---------- other views ---------- */
 function renderDisks(ds) {
   return ds.map(d=>`<div class=card><h3>${esc(d.name)} <span class=muted>${esc(d.model)} · ${human(d.sizeBytes)} · ${esc(d.scheme)}</span>${d.removable?'<span class="tag warn">removable</span>':''}</h3>
     <table><tr><th>Partition<th>Size<th>FS<th>Label<th>Mount</tr>
@@ -78,71 +283,103 @@ function renderBoot(b) {
     ${b.raw?`<h3>${esc(b.rawSource)}</h3><pre>${esc(b.raw)}</pre>`:""}`;
 }
 function renderRepair(fs) {
-  if (!fs || !fs.length) return "<p>No problems found.</p>";
-  return fs.map(f=>`<div class=card><h3>${f.id}. ${esc(f.title)} <span class="tag ${f.severity=="info"?"":"warn"}">${esc(f.severity)}</span>${f.safe?'<span class=tag>safe fix</span>':''}</h3>
-    ${f.detail?`<div class=muted>${esc(f.detail)}</div>`:""}
-    ${f.fix?`<button data-act="repair-fix" data-a="${f.id}">Preview fix…</button>`:'<span class=muted>no automatic fix</span>'}</div>`).join("");
-}
-function renderBackground() {
-  return `<div class=card><p>Choose a directory of images (or one image file). The best image for this display is picked, scaled to the native resolution, and GRUB colours are derived from it.</p>
-    <p><input id=bgpath size=50 placeholder="/path/to/images or /path/to/image.png"> <input id=bgres size=10 placeholder="auto (WxH)"> <button id=bggo>Preview…</button></p></div>`;
-}
-function renderPrefs(p) {
-  return `<div class=card><table>${Object.entries(p).map(([k,v])=>`<tr><td><code>${esc(k)}</code><td>${esc(v)}</tr>`).join("")}</table>
-    <p class=muted>Change with <code>ubagent prefs set &lt;key&gt; &lt;value&gt;</code>. Setting <code>web.service true</code> installs the web UI as a background service.</p></div>`;
+  if (!fs || !fs.length) return "<p class=okc>✔ No problems found.</p>";
+  return fs.map(f=>`<div class=card><h3>${f.id}. ${esc(f.title)} <span class="tag ${f.severity=="info"?"grey":f.severity=="error"?"bad":"warn"}">${esc(f.severity)}</span>${f.safe?'<span class="tag ok">safe fix</span>':''}</h3>
+    ${f.detail?`<div class=muted style="margin-bottom:.4rem">${esc(f.detail)}</div>`:""}
+    ${f.fix?`<button data-fix="${f.id}">Preview fix…</button>`:'<span class=muted>no automatic fix</span>'}</div>`).join("");
 }
 
+let bgPath = "", bgRes = "";
+function renderBackground() {
+  return `<div class=card><p>Pick a folder of images (the best one for this display is chosen) or a single image. It is scaled to the native resolution and GRUB colours are derived from it.</p>
+    <div class=field><label class=l>Image or folder</label><input type=text id=bgpath size=48 placeholder="/path/to/images" value="${esc(bgPath)}"><button id=bgbrowse>Browse…</button></div>
+    <div class=field><label class=l>Resolution</label><input type=text id=bgres size=12 placeholder="auto (WxH)" value="${esc(bgRes)}"></div>
+    <div id=bgprev class=prev></div>
+    <div class=field><button id=bggo class=primary>Preview changes…</button></div></div>`;
+}
+async function showBgPreview() {
+  const p = $("#bgpath").value.trim(), box = $("#bgprev"); if (!box) return;
+  if (!p) { box.innerHTML = ""; return; }
+  const [ok, s] = await api("/api/stat?path=" + encodeURIComponent(p));
+  if (!ok) { box.innerHTML = `<p class=err>${esc(s.error)}</p>`; return; }
+  if (!s.dir) { box.innerHTML = `<img src="/api/preview?w=480&path=${encodeURIComponent(p)}" alt=""><div class=muted>${s.width?s.width+"×"+s.height+" · ":""}${human(s.size)}</div>`; return; }
+  const [, d] = await api("/api/fs?path=" + encodeURIComponent(p));
+  const imgs = (d.entries||[]).filter(e=>e.image);
+  box.innerHTML = `<div class=muted>${imgs.length} image${imgs.length==1?"":"s"} in this folder</div><div class=grid>${imgs.slice(0,12).map(e=>`<div class=th title="${esc(e.name)}"><img loading=lazy src="/api/preview?w=160&path=${encodeURIComponent(d.path+"/"+e.name)}" alt="">${esc(e.name)}</div>`).join("")}</div>`;
+}
+function afterBackground() {
+  $("#bgbrowse").onclick = async () => {
+    const v = await pickPath({title: "Choose an image or a folder of images", mode: "any", start: $("#bgpath").value});
+    if (v) { $("#bgpath").value = bgPath = v; showBgPreview(); }
+  };
+  $("#bgpath").onchange = () => { bgPath = $("#bgpath").value; showBgPreview(); };
+  $("#bgres").onchange = () => bgRes = $("#bgres").value;
+  $("#bggo").onclick = () => { bgPath = $("#bgpath").value.trim(); bgRes = $("#bgres").value.trim(); if (!bgPath) return $("#bgbrowse").click(); act("background", bgRes ? [bgPath, bgRes] : [bgPath]); };
+  showBgPreview();
+}
+
+/* ---------- editable preferences ---------- */
+let prefsOrig = null, newToken = "", prefsMsg = "";
+function renderPrefs(p) {
+  prefsOrig = p;
+  return `<div class=card>
+    <div class=field><label class=l for=p_en>Web UI when client runs</label><label><input type=checkbox id=p_en ${p["web.enabled"]?"checked":""}> enabled</label></div>
+    <div class=field><label class=l for=p_svc>Run as background service</label><label><input type=checkbox id=p_svc ${p["web.service"]?"checked":""}> install &amp; start at boot <span class=muted>(needs root/Administrator)</span></label></div>
+    <div class=field><label class=l for=p_addr>Listen address</label><input type=text id=p_addr size=24 value="${esc(p["web.addr"])}"><span class=muted>non-loopback addresses require the access token</span></div>
+    <div class=field><label class=l>Access token</label><span>${p.tokenSet?"set":"not set"}</span><button id=p_rot>Rotate token…</button></div>
+    ${newToken?`<div class=card style="border-color:var(--warn)"><b>New token (shown once):</b> <code>${esc(newToken)}</code></div>`:""}
+    ${p.restartRequired?`<p class=err>⚠ Address changes take effect after the client/service restarts.</p>`:""}
+    <div id=p_msg>${prefsMsg}</div>
+    <div class=field style="margin-top:1rem"><button id=p_apply class=primary disabled>Apply</button><button id=p_revert disabled>Revert</button><span class=muted id=p_dirty></span></div></div>`;
+}
+function prefsValues() { return {"web.enabled": $("#p_en").checked, "web.addr": $("#p_addr").value.trim(), "web.service": $("#p_svc").checked}; }
+function afterPrefs() {
+  const changed = () => Object.entries(prefsValues()).filter(([k,v]) => v !== prefsOrig[k]);
+  const upd = () => { const c = changed(); $("#p_apply").disabled = $("#p_revert").disabled = !c.length; $("#p_dirty").textContent = c.length ? `${c.length} unsaved change${c.length>1?"s":""}` : ""; };
+  ["#p_en","#p_svc","#p_addr"].forEach(s => $(s).addEventListener("input", upd));
+  $("#p_revert").onclick = () => { $("#p_en").checked = prefsOrig["web.enabled"]; $("#p_svc").checked = prefsOrig["web.service"]; $("#p_addr").value = prefsOrig["web.addr"]; upd(); };
+  $("#p_apply").onclick = async () => {
+    const c = changed(), svcOnly = c.length === 1 && c[0][0] === "web.service";
+    const order = ["web.addr", "web.enabled", "web.service"], msgs = [];
+    $("#p_apply").disabled = true;
+    for (const k of order) {
+      const e = c.find(x => x[0] === k); if (!e) continue;
+      const [ok, d] = await api("/api/prefs", {key: k, value: String(e[1])});
+      msgs.push(ok ? `<div class=okc>✔ ${esc(k)} = ${esc(e[1])}</div>` : `<div class=err>✘ ${esc(k)}: ${esc(d.error)}</div>`);
+      if (!ok) break;
+    }
+    prefsMsg = msgs.join(""); newToken = ""; await load();
+  };
+  $("#p_rot").onclick = () => {
+    const m = openModal({title: "Rotate access token", body: `<p>The old token stops working after the client/service restarts. The new token is shown once.</p>`,
+      footer: `<button id=c>Cancel</button><button id=ok class=danger>Rotate</button>`});
+    m.$("#c").onclick = m.close;
+    m.$("#ok").onclick = async () => { const [ok, d] = await api("/api/prefs", {rotateToken: true}); m.close(); newToken = ok ? d.token : ""; prefsMsg = ok ? "" : `<div class=err>${esc(d.error)}</div>`; load(); };
+  };
+  upd();
+}
+
+/* ---------- page plumbing ---------- */
+const after = { chain: afterChain, background: afterBackground, prefs: afterPrefs };
 async function load() {
-  const [title, render] = views[current] || views.chain;
-  const main = document.getElementById("main");
-  main.textContent = "Loading…";
+  const [title, render] = views[current], main = $("#main");
+  main.onclick = main.onchange = null;
   try {
-    if (current == "background") { main.innerHTML = `<h2>${title}</h2>` + render(); return; }
-    if (current == "chain") chainData = null;
-    const r = await fetch("/api/" + current);
-    const d = await r.json();
-    main.innerHTML = r.ok ? `<h2>${title}</h2>` + render(d) : `<p class=err>${esc(d.error || r.statusText)}</p>`;
+    let d;
+    if (current === "background") d = null;
+    else { const [ok, r] = await api("/api/" + current); if (!ok) { main.innerHTML = `<h2>${title}</h2><p class=err>${esc(r.error)}</p>`; return; } d = r; }
+    main.innerHTML = `<h2>${title}</h2>` + render(d);
+    if (after[current]) after[current]();
   } catch (e) { main.innerHTML = `<p class=err>${esc(e)}</p>`; }
 }
-function nav() {
-  document.getElementById("nav").innerHTML = Object.entries(views).map(([k,[t]])=>`<button data-k=${k} class="${k==current?"on":""}">${t}</button>`).join(" ");
-}
-async function post(url, body) {
-  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json","X-UBAgent":"1"}, body:JSON.stringify(body)});
-  return [r.ok, await r.json()];
-}
-function modal(html) {
-  let m = document.getElementById("modal");
-  if (!m) { m = document.createElement("div"); m.id = "modal"; document.body.appendChild(m); }
-  m.innerHTML = `<div class=card style="max-width:760px;margin:4rem auto;background:var(--bg,#0d1117);border:1px solid #888">${html}</div>`;
-  m.style.cssText = "position:fixed;inset:0;background:#000a;overflow:auto;z-index:9";
-  return m;
-}
-const closeModal = () => { const m = document.getElementById("modal"); if (m) m.remove(); };
-async function act(action, args) {
-  const [ok, d] = await post("/api/action", {action, args, apply:false});
-  if (!ok) { modal(`<p class=err>${esc(d.error)}</p><button id=mc>Close</button>`).querySelector("#mc").onclick = closeModal; return; }
-  const p = d.plan;
-  const bg = d.background ? `<p class=muted>Resolution ${esc(d.background.resolution)} (${esc(d.background.source)}); image <code>${esc(d.background.chosen)}</code>; colours ${esc(d.background.palette.normal)} / ${esc(d.background.palette.highlight)}</p>` +
-    (d.background.ranking||[]).map(c=>`<div class=muted>${c.score} ${esc(c.path)} ${esc((c.reasons||[]).join("; "))}</div>`).join("") : "";
-  const m = modal(`<h3>${esc(p.title)}</h3>${(p.warnings||[]).map(w=>`<p class=err>⚠ ${esc(w)}</p>`).join("")}${p.destructive?'<p class=err>This is destructive (reboot or removal).</p>':""}${bg}
-    <ol>${p.steps.map(s=>`<li>${esc(s.desc)}${s.cmd?`<br><code>${esc(s.cmd.join(" "))}</code>`:""}</li>`).join("")}</ol>
-    <button id=mapply>Apply</button> <button id=mc>Cancel</button><pre id=mout></pre>`);
-  m.querySelector("#mc").onclick = closeModal;
-  m.querySelector("#mapply").onclick = async () => {
-    m.querySelector("#mapply").disabled = true;
-    const [ok2, r] = await post("/api/action", {action, args, apply:true});
-    m.querySelector("#mout").textContent = ok2 ? (r.error ? "FAILED: " + r.error + "\n" : "Done.\n") + (r.output||"") : r.error;
-    load();
-  };
-}
-document.addEventListener("click", e => {
-  const t = e.target;
-  if (t.dataset && t.dataset.act) act(t.dataset.act, t.dataset.act == "order" ? t.dataset.a.split(",") : [t.dataset.a]);
-  if (t.id == "bggo") { const a = [document.getElementById("bgpath").value]; const r = document.getElementById("bgres").value; if (r) a.push(r); act("background", a); }
+function nav() { $("#nav").innerHTML = Object.entries(views).map(([k,[t]]) => `<button data-k=${k} class="${k==current?"on":""}">${t}</button>`).join(""); }
+$("#nav").onclick = e => { const k = e.target.dataset.k; if (k) { current = k; location.hash = k; nav(); load(); } };
+$("#refresh").onclick = load;
+window.addEventListener("hashchange", () => { const k = location.hash.slice(1); if (k in views && k !== current) { current = k; nav(); load(); } });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button[data-fix]");
+  if (b) act("repair-fix", [b.dataset.fix], load);
 });
-document.getElementById("nav").onclick = e => { const k = e.target.dataset.k; if (k) { current = k; location.hash = k; nav(); load(); } };
-document.getElementById("refresh").onclick = load;
 nav(); load();
 </script>
 </body>

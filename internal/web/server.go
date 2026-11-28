@@ -57,6 +57,9 @@ func Handler(token, runningAddr string) http.Handler {
 	mux.Handle("/api/chain", jsonHandler(func() (any, error) { return bootchain.Collect() }))
 	mux.Handle("/api/repair", jsonHandler(func() (any, error) { return bootctl.ScanRepair() }))
 	mux.HandleFunc("/api/action", actionHandler)
+	mux.HandleFunc("/api/fs", fsHandler)
+	mux.HandleFunc("/api/stat", statHandler)
+	mux.HandleFunc("/api/preview", previewHandler)
 	mux.HandleFunc("/api/prefs", prefsHandler(runningAddr))
 	mux.Handle("/api/service", jsonHandler(func() (any, error) {
 		st, err := service.Status()
