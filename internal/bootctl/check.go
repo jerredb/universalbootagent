@@ -20,6 +20,8 @@ type CheckItem struct {
 	FixAction  string   `json:"fixAction,omitempty"`
 	FixArgs    []string `json:"fixArgs,omitempty"`
 	FixLabel   string   `json:"fixLabel,omitempty"`
+	// FixChoice marks one of several alternative fixes; the user picks, so bulk "fix all" skips it.
+	FixChoice bool `json:"fixChoice,omitempty"`
 }
 
 type EntryCheck struct {
@@ -162,6 +164,9 @@ func CheckEntries(ids []string) ([]EntryCheck, error) {
 		}
 		if first := seen[strings.ToLower(s.PartGUID+s.Loader)]; s.Loader != "" && first != ec.ID {
 			add("warning", "Duplicate of entry "+first+" (same loader on the same partition)", "Delete one of them from the firmware.")
+			for _, id := range []string{ec.ID, first} {
+				ec.Items = append(ec.Items, CheckItem{Severity: "info", Message: "Remove duplicate entry " + id, FixAction: "delete-entry", FixArgs: []string{id}, FixLabel: "Remove " + id + "…", FixChoice: true})
+			}
 		}
 		if s.Inactive {
 			add("warning", "Entry is inactive; the firmware skips it", "Activate it in the firmware.")
@@ -240,11 +245,22 @@ func checkLoader(ec *EntryCheck, s bootchain.Stage, esp string) {
 	if cfg == "" {
 		it := CheckItem{Severity: "error", Message: "No grub.cfg next to the loader; unless the loader embeds its config, GRUB stops at its command line"}
 		distro := strings.ToLower(filepath.Base(rel))
-		if cands := linuxRootCandidates(distro); len(cands) == 1 {
+		cands := linuxRootCandidates(distro)
+		it.Suggestion = "Create the default " + distro + " stub config, which finds /boot/grub/grub.cfg and loads it."
+		switch len(cands) {
+		case 1:
 			it.Suggestion = "A " + distro + " installation was found (UUID " + cands[0] + "); create the stub config pointing at it."
 			it.FixAction, it.FixArgs, it.FixLabel = "fix-grub-stub", []string{s.PartGUID, rel, "", cands[0]}, "Preview fix…"
-		} else {
-			it.Suggestion = "Boot that OS another way and run grub-install and update-grub."
+		case 0:
+			it.Suggestion += " No " + distro + " installation is present right now, so it only works once that disk is connected."
+			it.FixAction, it.FixArgs, it.FixLabel, it.FixChoice = "fix-grub-stub", []string{s.PartGUID, rel, "", "any"}, "Create default stub…", true
+		default:
+			it.Suggestion = "Several " + distro + " roots found; choose which one this entry should boot."
+			ec.Items = append(ec.Items, it)
+			for _, c := range cands {
+				ec.Items = append(ec.Items, CheckItem{Severity: "info", Message: "Use " + distro + " root " + c, FixAction: "fix-grub-stub", FixArgs: []string{s.PartGUID, rel, "", c}, FixLabel: "Use " + c[:8] + "…", FixChoice: true})
+			}
+			return
 		}
 		ec.Items = append(ec.Items, it)
 		return
@@ -262,13 +278,21 @@ func checkLoader(ec *EntryCheck, s bootchain.Stage, esp string) {
 	if dev == "" {
 		distro := strings.ToLower(filepath.Base(rel))
 		it := CheckItem{Severity: "error", Message: fmt.Sprintf("grub.cfg looks for filesystem UUID %s, which does not exist, so GRUB drops to its command line", uuid)}
-		if cands := linuxRootCandidates(distro); len(cands) == 1 {
+		cands := linuxRootCandidates(distro)
+		switch len(cands) {
+		case 1:
 			it.Suggestion = "A " + distro + " installation was found with UUID " + cands[0] + "; point the stub at it."
 			it.FixAction, it.FixArgs, it.FixLabel = "fix-grub-stub", []string{s.PartGUID, rel, uuid, cands[0]}, "Preview fix…"
-		} else if len(cands) > 1 {
-			it.Suggestion = "Several " + distro + " roots found (" + strings.Join(cands, ", ") + "); use `ubagent` CLI: fix-grub-stub with the right one."
-		} else {
-			it.Suggestion = "No " + distro + " installation was found on the disks present. Reconnect its disk or reinstall GRUB from it."
+		case 0:
+			it.Suggestion = "No " + distro + " installation was found on the disks present. Replace the stub with the default one (finds /boot/grub/grub.cfg on any disk), or reconnect its disk."
+			it.FixAction, it.FixArgs, it.FixLabel, it.FixChoice = "fix-grub-stub", []string{s.PartGUID, rel, uuid, "any"}, "Use default stub…", true
+		default:
+			it.Suggestion = "Several " + distro + " roots found; choose which one this entry should boot."
+			ec.Items = append(ec.Items, it)
+			for _, c := range cands {
+				ec.Items = append(ec.Items, CheckItem{Severity: "info", Message: "Use " + distro + " root " + c, FixAction: "fix-grub-stub", FixArgs: []string{s.PartGUID, rel, uuid, c}, FixLabel: "Use " + c[:8] + "…", FixChoice: true})
+			}
+			return
 		}
 		ec.Items = append(ec.Items, it)
 		return
@@ -286,10 +310,36 @@ func checkLoader(ec *EntryCheck, s bootchain.Stage, esp string) {
 // PlanFixGrubStub repoints an ESP grub.cfg stub from an old filesystem UUID to a new one.
 // args: partition GUID, directory below the ESP, old UUID, new UUID.
 func PlanFixGrubStub(args []string) (Plan, error) {
-	if len(args) != 4 || !uuidRe.MatchString(args[0]) || !uuidRe.MatchString(args[3]) || (args[2] != "" && !fsUUIDOnly.MatchString(args[2])) || strings.Contains(args[1], "..") {
+	if len(args) != 4 || !uuidRe.MatchString(args[0]) || (args[3] != "any" && !fsUUIDOnly.MatchString(args[3])) || (args[2] != "" && !fsUUIDOnly.MatchString(args[2])) || strings.Contains(args[1], "..") {
 		return Plan{}, fmt.Errorf("usage: fix-grub-stub <part-guid> <dir> <old-uuid> <new-uuid>")
 	}
 	guid, rel, oldU, newU := args[0], args[1], args[2], args[3]
+	if newU == "any" {
+		return Plan{Title: "Write the default GRUB stub to " + rel + "/grub.cfg", Steps: []Step{{
+			Desc: "Write a GRUB stub that finds /boot/grub/grub.cfg on any disk and loads it (an existing file is backed up first)",
+			Do: func() error {
+				dev := devByPartUUID(guid)
+				if dev == "" {
+					return fmt.Errorf("ESP not found")
+				}
+				return withMounted(dev, true, func(root string) error {
+					d := findCI(root, rel)
+					if d == "" {
+						return fmt.Errorf("directory missing")
+					}
+					if old := findCI(d, "grub.cfg"); old != "" {
+						b, err := os.ReadFile(old)
+						if err != nil {
+							return err
+						}
+						if err := writeBackup("grub-stub.cfg", b); err != nil {
+							return err
+						}
+					}
+					return os.WriteFile(filepath.Join(d, "grub.cfg"), []byte("search.file /boot/grub/grub.cfg root\nset prefix=($root)'/boot/grub'\nconfigfile $prefix/grub.cfg\n"), 0o644)
+				})
+			}}}}, nil
+	}
 	if oldU == "" {
 		return Plan{Title: "Create " + rel + "/grub.cfg pointing at " + newU, Steps: []Step{{
 			Desc: "Write a GRUB stub config that searches for filesystem " + newU + " and loads /boot/grub/grub.cfg",
@@ -343,6 +393,15 @@ func PlanActivateEntry(id string) (Plan, error) {
 		{Desc: "Mark entry " + id + " active", Cmd: []string{"efibootmgr", "-a", "-b", strings.ToUpper(id)}}}}, nil
 }
 
+// PlanDeleteEntry removes one firmware boot entry (and its BootOrder slot).
+func PlanDeleteEntry(id string) (Plan, error) {
+	if !hexID.MatchString(strings.ToUpper(id)) {
+		return Plan{}, fmt.Errorf("bad entry id %q", id)
+	}
+	return Plan{Title: "Remove entry " + id, Destructive: true, Steps: []Step{backupStep(),
+		{Desc: "Delete firmware entry " + id, Cmd: []string{"efibootmgr", "-B", "-b", strings.ToUpper(id)}}}}, nil
+}
+
 // PlanCheckFix combines every automatic fix found by CheckEntries(ids) into one plan.
 func PlanCheckFix(ids []string) (Plan, error) {
 	res, err := CheckEntries(ids)
@@ -356,7 +415,7 @@ func PlanCheckFix(ids []string) (Plan, error) {
 	seen := map[string]bool{}
 	for _, e := range res {
 		for _, i := range e.Items {
-			if i.FixAction == "" {
+			if i.FixAction == "" || i.FixChoice {
 				continue
 			}
 			key := i.FixAction + strings.Join(i.FixArgs, "|")

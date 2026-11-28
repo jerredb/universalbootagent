@@ -49,6 +49,10 @@ func Action(name string, args []string, apply bool) (ActionResult, error) {
 		if err = need(1); err == nil {
 			p, err = PlanActivateEntry(args[0])
 		}
+	case "delete-entry":
+		if err = need(1); err == nil {
+			p, err = PlanDeleteEntry(args[0])
+		}
 	case "check-fix":
 		p, err = PlanCheckFix(args)
 	case "grub-default":
