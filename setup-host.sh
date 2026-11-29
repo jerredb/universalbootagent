@@ -90,6 +90,9 @@ else
   need git git git git git git
   need sudo sudo sudo sudo sudo sudo
   need os-prober os-prober os-prober os-prober os-prober os-prober
+  need mount.cifs cifs-utils cifs-utils cifs-utils cifs-utils cifs-utils   # network folders in the file picker
+  need mount.nfs nfs-common nfs-utils nfs-utils nfs-client nfs-utils
+  need sshfs sshfs fuse-sshfs sshfs sshfs sshfs
   have grub-install || have grub2-install || pkg "grub-common grub-efi-amd64-bin" grub2-tools grub grub2 grub >/dev/null 2>&1 \
     && ok "GRUB tools present" || warn "GRUB tools not installed (fine on non-GRUB hosts)"
   if [ "$SSHD" -eq 1 ]; then

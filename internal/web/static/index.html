@@ -151,7 +151,7 @@ function pickPath({title = "Choose a path", mode = "any", start = ""} = {}) {
     const finish = v => { if (!done) { done = true; resolve(v); } };
     const m = openModal({
       title, wide: true, onClose: () => finish(null),
-      body: `<div class=field style="margin-top:0"><button id=up title="Parent folder">↑ Up</button><button id=home>Home</button>
+      body: `<div class=field style="margin-top:0"><button id=up title="Parent folder">↑ Up</button><button id=home>Home</button><button id=net title="Mount an SMB, NFS or SSH location">Network…</button>
           <input type=text id=pp style="flex:1;min-width:12rem"><button id=go>Go</button>
           <label><input type=checkbox id=hid> hidden</label></div>
         <div class=pick><div class=list id=list></div><div class=prev id=prev></div></div>`,
@@ -188,9 +188,22 @@ function pickPath({title = "Choose a path", mode = "any", start = ""} = {}) {
         <div class=grid>${imgs.slice(0,18).map(p=>`<div class=th data-p="${esc(p)}" title="${esc(p)}"><img loading=lazy src="${BASE}/api/preview?w=160&path=${encodeURIComponent(p)}" alt="">${esc(p.split(/[\\/]/).pop())}</div>`).join("")}</div>
         ${imgs.length>18?`<div class=muted>…and ${imgs.length-18} more</div>`:""}`;
     }
-    m.$("#list").onclick = e => { const d = e.target.closest("[data-i]"); if (d) { const en = entries[+d.dataset.i]; sel = join(cur, en.name); draw(); } };
-    m.$("#list").ondblclick = e => { const d = e.target.closest("[data-i]"); if (!d) return; const en = entries[+d.dataset.i];
-      if (en.dir) nav(join(cur, en.name)); else if (mode !== "dir") { finish(join(cur, en.name)); m.close(); } };
+    // navigate on the second click (re-rendering on the first click breaks native dblclick)
+    m.$("#list").onclick = e => { const d = e.target.closest("[data-i]"); if (!d) return; const en = entries[+d.dataset.i], p = join(cur, en.name);
+      if (e.detail >= 2 && sel === p) { if (en.dir) nav(p); else if (mode !== "dir") { finish(p); m.close(); } return; }
+      sel = p; draw(); };
+    m.$("#net").onclick = () => {
+      const nm = openModal({ title: "Mount a network location", body: `<div class=field><label class=l>Type</label><select id=nk><option value=smb>SMB / CIFS</option><option value=nfs>NFS</option><option value=ssh>SSH (sshfs)</option></select></div>
+        <div class=field><label class=l>Host</label><input type=text id=nh placeholder="nas.local"></div>
+        <div class=field><label class=l>Share / path</label><input type=text id=np placeholder="share or exported/path"></div>
+        <div class=field><label class=l>User</label><input type=text id=nu placeholder="(blank = guest / key login)"></div>
+        <div class=field><label class=l>Password</label><input type=password id=nw autocomplete=off></div><div id=ne class=err></div>`,
+        footer: `<button id=nc>Cancel</button><button id=ng class=primary>Mount</button>` });
+      nm.$("#nc").onclick = nm.close;
+      nm.$("#ng").onclick = async () => { nm.$("#ng").disabled = true;
+        const [ok, r] = await api("/api/netmount", {kind: nm.$("#nk").value, host: nm.$("#nh").value.trim(), path: nm.$("#np").value, user: nm.$("#nu").value.trim(), password: nm.$("#nw").value});
+        nm.$("#ng").disabled = false; if (!ok) { nm.$("#ne").textContent = r.error; return; } nm.close(); nav(r.path); };
+    };
     m.$("#prev").onclick = e => { const t = e.target.closest("[data-p]"); if (t && mode !== "dir") { finish(t.dataset.p); m.close(); } };
     m.$("#up").onclick = () => nav(parent);
     m.$("#home").onclick = () => nav("");

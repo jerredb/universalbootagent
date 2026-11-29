@@ -56,6 +56,7 @@ func Handler(runningAddr string) http.Handler {
 	mux.HandleFunc("/api/action", actionHandler)
 	mux.HandleFunc("/api/fs", fsHandler)
 	mux.HandleFunc("/api/stat", statHandler)
+	mux.HandleFunc("/api/netmount", netMountHandler)
 	mux.HandleFunc("/api/preview", previewHandler)
 	mux.HandleFunc("/api/prefs", prefsHandler(runningAddr))
 	mux.Handle("/api/service", jsonHandler(func() (any, error) {
