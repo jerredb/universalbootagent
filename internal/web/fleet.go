@@ -43,7 +43,7 @@ func isLoopback(r *http.Request) bool {
 func keyGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/hello" && r.URL.Path != "/api/enroll" && !isLoopback(r) {
-			if c, err := config.Load(); err == nil {
+			if c, err := config.Load(); err == nil && !c.FleetManager {
 				if c.FleetKey != "" {
 					if subtle.ConstantTimeCompare([]byte(r.Header.Get(fleet.KeyHeader)), []byte(c.FleetKey)) != 1 {
 						if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
@@ -55,7 +55,7 @@ func keyGuard(next http.Handler) http.Handler {
 						http.Error(w, "fleet key required", http.StatusUnauthorized)
 						return
 					}
-				} else if !c.FleetManager {
+				} else {
 					http.Error(w, "this agent is not adopted yet: adopt it from a fleet manager", http.StatusForbidden)
 					return
 				}
