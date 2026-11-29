@@ -3,6 +3,7 @@ package web
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"errors"
 	"net"
 	"net/http"
@@ -45,6 +46,12 @@ func keyGuard(next http.Handler) http.Handler {
 			if c, err := config.Load(); err == nil {
 				if c.FleetKey != "" {
 					if subtle.ConstantTimeCompare([]byte(r.Header.Get(fleet.KeyHeader)), []byte(c.FleetKey)) != 1 {
+						if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
+							w.Header().Set("Content-Type", "text/html; charset=utf-8")
+							w.WriteHeader(http.StatusUnauthorized)
+							fmt.Fprint(w, "<body style='font:16px sans-serif;background:#1b1b1b;color:#ddd;padding:2em'><h3>This agent is managed</h3><p>It was adopted by a fleet manager and only accepts requests from it. Open it from the manager's <b>Fleet</b> tab &rarr; <b>Open UI</b>.</p><p>To manage it directly instead, run <code>ubagent fleet retire</code> on this host.</p>")
+							return
+						}
 						http.Error(w, "fleet key required", http.StatusUnauthorized)
 						return
 					}
