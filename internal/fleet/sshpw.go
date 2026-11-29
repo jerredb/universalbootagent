@@ -3,6 +3,7 @@ package fleet
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -87,13 +88,18 @@ func EnsureSecretsFile() {
 	}
 }
 
-type secrets struct{ rootPw, user, userPw string }
+type secrets struct{ rootPw, user, userPw, note string }
 
 func loadSecrets() secrets {
 	var sc secrets
 	fi, err := os.Stat(SecretsPath())
-	if err != nil || fi.Mode().Perm()&0o077 != 0 {
-		return sc // missing, or readable by others: refuse to use it
+	if err != nil {
+		sc.note = fmt.Sprintf("%s unreadable by this process (uid %d): %v", SecretsPath(), os.Geteuid(), err)
+		return sc
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		sc.note = SecretsPath() + " ignored: permissions must be 600 (chmod 600)"
+		return sc
 	}
 	b, _ := os.ReadFile(SecretsPath())
 	for _, l := range strings.Split(string(b), "\n") {
@@ -164,7 +170,16 @@ func sshCmd(target, tool string, args []string, stdin string) (string, error) {
 		add(sc.user+"@"+host, sc.userPw)
 	}
 	exe, _ := os.Executable()
+	var tried []string
+	if sc.note != "" {
+		tried = append(tried, sc.note)
+	} else if sc.rootPw == "" && sc.user == "" {
+		tried = append(tried, SecretsPath()+" has no root-pw or user set")
+	} else if sc.user != "" && sc.userPw == "" {
+		tried = append(tried, "user "+sc.user+" has no user-pw")
+	}
 	for _, c := range cands {
+		tried = append(tried, c.tgt)
 		// stdin's first line is the password for sudo -S in the remote script
 		o, err = run(c.tgt, []string{"-o", "PreferredAuthentications=password,keyboard-interactive", "-o", "NumberOfPasswordPrompts=1"},
 			[]string{"SSH_ASKPASS=" + exe, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=:0", "UBAGENT_ASKPASS_PW=" + c.pw}, c.pw+"\n"+stdin)
@@ -177,7 +192,8 @@ func sshCmd(target, tool string, args []string, stdin string) (string, error) {
 		}
 		dropPassword(c.tgt, c.pw)
 	}
-	return o, ErrPasswordRequired
+	log.Printf("ssh %s: key login failed; password logins tried: %s", target, strings.Join(tried, "; "))
+	return o, fmt.Errorf("%w - key login failed; also tried: %s", ErrPasswordRequired, strings.Join(tried, "; "))
 }
 
 var keyTried sync.Map

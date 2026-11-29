@@ -15,7 +15,7 @@ func TestLoadSecrets(t *testing.T) {
 		t.Fatalf("%+v", sc)
 	}
 	os.Chmod(p, 0o644)
-	if loadSecrets() != (secrets{}) {
+	if sc := loadSecrets(); sc.rootPw != "" || sc.note == "" {
 		t.Fatal("group/other-readable file must be ignored")
 	}
 }
