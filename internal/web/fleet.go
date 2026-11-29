@@ -3,8 +3,8 @@ package web
 import (
 	"crypto/subtle"
 	"encoding/json"
-	"fmt"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httputil"
