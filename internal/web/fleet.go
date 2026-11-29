@@ -27,7 +27,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 func helloHandler(w http.ResponseWriter, r *http.Request) {
 	c, _ := config.Load()
 	n, _ := os.Hostname()
-	writeJSON(w, 200, fleet.Hello{Name: n, Version: fleet.Version, OS: runtime.GOOS, Arch: runtime.GOARCH, KeyRequired: c.FleetKey != ""})
+	writeJSON(w, 200, fleet.Hello{Name: n, Version: fleet.Version, OS: runtime.GOOS, Arch: runtime.GOARCH, KeyRequired: c.FleetKey != "", Manager: c.FleetManager})
 }
 
 func isLoopback(r *http.Request) bool {

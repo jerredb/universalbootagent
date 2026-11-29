@@ -77,6 +77,13 @@ requests except `/api/hello` and a one-time `/api/enroll`. In the manager's Flee
 inventory; nobody handles secrets or loopback bindings. Trust-on-first-use: adopt only hosts you control,
 and adopt promptly after install - the first manager to reach an unclaimed agent claims it.
 
+### Becoming the only fleet manager
+At the end, `setup-host.sh` asks whether this host will be the new and only fleet manager (`--manager` answers
+yes, `--no-manager` skips the question). Yes runs `ubagent fleet takeover --apply` (dry run without
+`--apply`): other managers found on the subnet are reached over SSH, their inventories (hosts and keys) are
+merged into this one, they are demoted (`fleet retire`: inventory moved to `fleet.json.migrated`, manager
+flag and key cleared) and re-adopted as ordinary agents.
+
 ## Removing entries for good
 
 On the Boot sequence page, **Remove entry** deletes ticked firmware entries, and the GRUB menu card has its own Remove button. Removals are remembered (`removed.json`, list with `ubagent removed`, drop with `ubagent removed forget <n>`) and re-applied by `ubagent enforce`: at service start and stop (before the next boot's GRUB), and after every GRUB regeneration done through ubagent. Menu entries that os-prober re-detects are stripped from `grub.cfg` again; a plain `update-grub` run outside ubagent is corrected at the next shutdown. Re-run `ubagent service enable` once to add the stop hook to an existing service.

@@ -9,14 +9,16 @@
 #                    use 127.0.0.1:8742 to keep it local)
 #   --key KEY        optional: pre-set a fleet key. Normally omit it: a fleet manager adopts the
 #                    agent and generates the key itself (Fleet tab > Scan > Adopt)
-#   --manager        also make this host a fleet manager
+#   --manager        make this host the only fleet manager without asking (merges and demotes
+#                    other managers on the subnet); otherwise you are asked at the end
+#   --no-manager     do not ask
 #   --no-firewall    do not open the port in ufw/firewalld
 #   --no-ssh         do not install/enable the SSH server
 #
 # Safe to re-run: every step checks first and failures of optional steps only warn.
 set -uo pipefail
 
-BIN_SRC=""; LISTEN="0.0.0.0:8742"; KEY=""; MANAGER=0; FW=1; SSHD=1
+BIN_SRC=""; LISTEN="0.0.0.0:8742"; KEY=""; MANAGER=0; FW=1; SSHD=1; ASK=1
 PREFIX=/usr/local; BIN="$PREFIX/bin/ubagent"; MIN_GO="1.22"
 REPO="${UBAGENT_REPO:-https://github.com/jerredb/universalbootagent.git}"
 REF="${UBAGENT_REF:-main}"
@@ -26,6 +28,7 @@ while [ $# -gt 0 ]; do
     --listen) LISTEN="$2"; shift ;;
     --key) KEY="$2"; shift ;;
     --manager) MANAGER=1 ;;
+    --no-manager) ASK=0 ;;
     --no-firewall) FW=0 ;;
     --no-ssh) SSHD=0 ;;
     -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
@@ -210,4 +213,14 @@ fi
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
 [ $up -eq 1 ] && echo "Open the web UI:  http://${IP:-this-host}:$PORT/"
+
+# ---- 6. fleet manager role -------------------------------------------------
+if [ "$MANAGER" -eq 0 ] && [ "$ASK" -eq 1 ] && [ -r /dev/tty ] && [ -t 1 ]; then
+  printf '\nWill this host be the new and only fleet manager? Other managers on the subnet will be\nmerged into it and demoted. [y/N] '
+  read -r ans </dev/tty; case "$ans" in y|Y|yes|YES) MANAGER=1 ;; esac
+fi
+if [ "$MANAGER" -eq 1 ] && [ $up -eq 1 ]; then
+  say "Becoming the only fleet manager"
+  if "$BIN" fleet takeover --apply; then ok "this host is the only fleet manager"; else warn "takeover incomplete (see above); retry: $BIN fleet takeover --apply"; fi
+fi
 finish

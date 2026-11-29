@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -11,7 +12,7 @@ import (
 
 // Command implements `ubagent fleet scan|list|add|remove|deploy`.
 func Command() command.Command {
-	return command.Command{Name: "fleet", Short: "Manage other hosts: fleet scan [cidr] | adopt <host>... | list | add <host[:port]> [--key K] | remove <id> | deploy <host> --user U [--apply]", Run: run}
+	return command.Command{Name: "fleet", Short: "Manage other hosts: fleet scan [cidr] | adopt <host>... | takeover [cidr] [--apply] | export | retire | list | add <host[:port]> [--key K] | remove <id> | deploy <host> --user U [--apply]", Run: run}
 }
 
 func run(args []string, out io.Writer) error {
@@ -66,6 +67,20 @@ func run(args []string, out io.Writer) error {
 				fmt.Fprintf(out, "%s FAILED: %s\n", r.Addr, r.Error)
 			}
 		}
+	case "export":
+		hs, err := Hosts()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(hs)
+	case "retire":
+		return Retire(out)
+	case "takeover":
+		cidr := ""
+		if len(pos) == 1 {
+			cidr = pos[0]
+		}
+		return Takeover(cidr, *port, *apply, out)
 	case "list":
 		hs, err := Refresh(nil)
 		if err != nil {

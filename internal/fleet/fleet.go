@@ -38,6 +38,7 @@ type Hello struct {
 	OS          string `json:"os"`
 	Arch        string `json:"arch"`
 	KeyRequired bool   `json:"keyRequired"`
+	Manager     bool   `json:"manager"`
 }
 
 type Host struct {
