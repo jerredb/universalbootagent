@@ -30,23 +30,66 @@ func helloHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, fleet.Hello{Name: n, Version: fleet.Version, OS: runtime.GOOS, Arch: runtime.GOARCH, KeyRequired: c.FleetKey != ""})
 }
 
-// keyGuard protects an agent that has a fleet key: requests from other machines must carry it.
-// /api/hello stays open so scans can find the agent.
+func isLoopback(r *http.Request) bool {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// keyGuard protects an agent from other machines. /api/hello (and /api/enroll) stay open so scans
+// and adoption work. Once claimed, remote requests must carry the fleet key; an unclaimed
+// non-manager agent refuses all remote requests until a manager adopts it.
 func keyGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/hello" {
-			if c, err := config.Load(); err == nil && c.FleetKey != "" {
-				host, _, _ := net.SplitHostPort(r.RemoteAddr)
-				if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		if r.URL.Path != "/api/hello" && r.URL.Path != "/api/enroll" && !isLoopback(r) {
+			if c, err := config.Load(); err == nil {
+				if c.FleetKey != "" {
 					if subtle.ConstantTimeCompare([]byte(r.Header.Get(fleet.KeyHeader)), []byte(c.FleetKey)) != 1 {
 						http.Error(w, "fleet key required", http.StatusUnauthorized)
 						return
 					}
+				} else if !c.FleetManager {
+					http.Error(w, "this agent is not adopted yet: adopt it from a fleet manager", http.StatusForbidden)
+					return
 				}
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+var enrollMu sync.Mutex
+
+// enrollHandler lets a manager claim an unclaimed agent exactly once by installing a fleet key.
+func enrollHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	var b struct {
+		Key string `json:"key"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&b) != nil || len(b.Key) < 16 || len(b.Key) > 128 || strings.ContainsAny(b.Key, " \t\r\n'\"") {
+		http.Error(w, "a key of 16-128 characters is required", http.StatusBadRequest)
+		return
+	}
+	enrollMu.Lock()
+	defer enrollMu.Unlock()
+	c, err := config.Load()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if c.FleetKey != "" {
+		http.Error(w, "already adopted", http.StatusConflict)
+		return
+	}
+	c.FleetKey = b.Key
+	if err := c.Save(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // managerOnly answers 404 unless this agent is configured as a fleet manager.
@@ -71,6 +114,7 @@ func hostView(hs []fleet.Host) []fleet.Host {
 
 func registerFleet(mux *http.ServeMux) {
 	mux.HandleFunc("/api/hello", helloHandler)
+	mux.HandleFunc("/api/enroll", enrollHandler)
 	mux.HandleFunc("/api/fleet/hosts", managerOnly(func(w http.ResponseWriter, r *http.Request) {
 		hs, err := fleet.Hosts()
 		if err != nil {
@@ -112,6 +156,13 @@ func registerFleet(mux *http.ServeMux) {
 		}
 		hs, err := fleet.Refresh([]string{h.ID})
 		return hostView(hs), err
+	}))
+	mux.HandleFunc("/api/fleet/adopt", post(func(b map[string]any) (any, error) {
+		addrs := ids(b)
+		if a := str(b, "addr"); a != "" {
+			addrs = append(addrs, a)
+		}
+		return fleet.Adopt(addrs), nil
 	}))
 	mux.HandleFunc("/api/fleet/remove", post(func(b map[string]any) (any, error) { return map[string]bool{"ok": true}, fleet.Remove(str(b, "id")) }))
 	mux.HandleFunc("/api/fleet/refresh", post(func(b map[string]any) (any, error) {

@@ -483,9 +483,9 @@ function renderFleet(d) {
     <td class=muted>${esc(h.detail||"")}</td>
     <td><button data-open="${esc(h.id)}">Open UI</button> <button data-rm="${esc(h.id)}">Remove</button></td></tr>`).join("");
   const found = fleetFound.map(f => `<tr><td><code>${esc(f.ip)}</code></td><td>${f.agent?`agent ${esc(f.hello.version)} (${esc(f.hello.name)})`:"no agent"}</td><td>${f.ssh?"SSH":""}</td>
-    <td>${f.managed?'<span class=muted>managed</span>':(f.agent?`<button data-add="${esc(f.ip)}">Add</button>`:"")}${f.ssh&&!f.agent?`<button data-dep="${esc(f.ip)}">Deploy…</button>`:""}</td></tr>`).join("");
+    <td>${f.managed?'<span class=muted>managed</span>':(f.agent?(f.hello.keyRequired?`<button data-add="${esc(f.ip)}">Add</button>`:`<button data-adopt="${esc(f.ip)}">Adopt</button>`):"")}${f.ssh&&!f.agent?`<button data-dep="${esc(f.ip)}">Deploy…</button>`:""}</td></tr>`).join("");
   return `<div class=card><p class=muted>Hosts running a ubagent. Deploy uses SSH key login + root/passwordless sudo on Linux targets.</p>
-    <div class=field><button id=f_ref>⟳ Check health</button> <input id=f_cidr value="${esc(fleetSubnet)}" placeholder="192.168.1.0/24" size=18> <button id=f_scan>Scan subnet</button>
+    <div class=field><button id=f_ref>⟳ Check health</button> <input id=f_cidr value="${esc(fleetSubnet)}" placeholder="192.168.1.0/24" size=18> <button id=f_scan>Scan subnet</button> <button id=f_adoptall title="Claim every unclaimed agent found by the scan">Adopt all found</button>
     <input id=f_addr placeholder="host[:port]" size=18> <input id=f_key placeholder="fleet key (if set)" size=16 type=password> <button id=f_addh>Add host</button></div>
     <div id=f_msg>${fleetMsg}</div>
     ${found?`<h3>Scan results</h3><table>${found}</table>`:""}
@@ -504,6 +504,12 @@ function afterFleet() {
     const t = e.target.closest("button"); if (!t) return;
     if (t.dataset.open) location.href = "/h/" + t.dataset.open + "/";
     else if (t.dataset.rm) { if (confirm("Remove this host from the inventory? (the agent is left running)")) { await api("/api/fleet/remove", {id: t.dataset.rm}); load(); } }
+    else if (t.dataset.adopt || t.id === "f_adoptall") {
+      const targets = t.dataset.adopt ? [t.dataset.adopt] : fleetFound.filter(f => f.agent && !f.managed && !f.hello.keyRequired).map(f => f.ip + ":8742");
+      t.disabled = true; const [ok, r] = await api("/api/fleet/adopt", {ids: targets.map(x => x.includes(":") ? x : x + ":8742")});
+      const bad = ok ? r.filter(x => !x.ok) : [{error: r.error}];
+      say(bad.length ? bad.map(x => x.error).join("; ") : `Adopted ${targets.length} agent(s) - keys were generated and stored automatically.`, bad.length > 0); fleetFound = []; load();
+    }
     else if (t.dataset.add) { const [ok, r] = await api("/api/fleet/add", {addr: t.dataset.add + ":8742"}); if (!ok) say(r.error, true); fleetFound = []; load(); }
     else if (t.dataset.dep) deploy(t.dataset.dep);
     else if (t.id === "f_ref") { t.disabled = true; await api("/api/fleet/refresh", {ids: sel()}); load(); }

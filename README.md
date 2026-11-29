@@ -70,6 +70,13 @@ Enable **Preferences → Act as fleet manager** (or `ubagent prefs set fleet.man
 
 Security: an agent with `fleet.key` rejects non-loopback requests lacking the `X-UBAgent-Key` header (except `/api/hello`), so browse it through the manager. Windows targets are not supported yet.
 
+### Zero-config adoption
+Run `setup-host.sh` on any Linux host (no key needed). An agent without a fleet key refuses all remote
+requests except `/api/hello` and a one-time `/api/enroll`. In the manager's Fleet tab, **Scan -> Adopt**
+(or `ubagent fleet adopt <host>`) generates a random key, installs it on the agent and stores it in the
+inventory; nobody handles secrets or loopback bindings. Trust-on-first-use: adopt only hosts you control,
+and adopt promptly after install - the first manager to reach an unclaimed agent claims it.
+
 ## Removing entries for good
 
 On the Boot sequence page, **Remove entry** deletes ticked firmware entries, and the GRUB menu card has its own Remove button. Removals are remembered (`removed.json`, list with `ubagent removed`, drop with `ubagent removed forget <n>`) and re-applied by `ubagent enforce`: at service start and stop (before the next boot's GRUB), and after every GRUB regeneration done through ubagent. Menu entries that os-prober re-detects are stripped from `grub.cfg` again; a plain `update-grub` run outside ubagent is corrected at the next shutdown. Re-run `ubagent service enable` once to add the stop hook to an existing service.

@@ -11,7 +11,7 @@ import (
 
 // Command implements `ubagent fleet scan|list|add|remove|deploy`.
 func Command() command.Command {
-	return command.Command{Name: "fleet", Short: "Manage other hosts: fleet scan [cidr] | list | add <host[:port]> [--key K] | remove <id> | deploy <host> --user U [--apply]", Run: run}
+	return command.Command{Name: "fleet", Short: "Manage other hosts: fleet scan [cidr] | adopt <host>... | list | add <host[:port]> [--key K] | remove <id> | deploy <host> --user U [--apply]", Run: run}
 }
 
 func run(args []string, out io.Writer) error {
@@ -55,6 +55,17 @@ func run(args []string, out io.Writer) error {
 			fmt.Fprintf(out, "%-15s %s\n", f.IP, state)
 		}
 		fmt.Fprintf(out, "%d host(s) found\n", len(fnd))
+	case "adopt":
+		if len(pos) == 0 {
+			return fmt.Errorf("usage: fleet adopt <host[:port]>...")
+		}
+		for _, r := range Adopt(pos) {
+			if r.OK {
+				fmt.Fprintf(out, "%s adopted\n", r.Addr)
+			} else {
+				fmt.Fprintf(out, "%s FAILED: %s\n", r.Addr, r.Error)
+			}
+		}
 	case "list":
 		hs, err := Refresh(nil)
 		if err != nil {
