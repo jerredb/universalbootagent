@@ -83,8 +83,9 @@ func ui(args []string, out io.Writer) error {
 	}
 	if conn, err := net.DialTimeout("tcp", c.WebAddr, time.Second); err == nil {
 		conn.Close()
-		fmt.Fprintf(out, "Web UI already running at http://%s/ (background service?)\n", c.WebAddr)
-		openBrowser("http://" + c.WebAddr + "/")
+		u := "http://" + web.BrowsableAddr(c.WebAddr) + "/"
+		fmt.Fprintf(out, "Web UI already running at %s (background service?)\n", u)
+		openBrowser(u)
 		return nil
 	}
 	ln, h, url, err := web.Listen(c)

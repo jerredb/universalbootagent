@@ -97,7 +97,29 @@ func Listen(c config.Config) (net.Listener, http.Handler, string, error) {
 	if err != nil {
 		return nil, nil, "", err
 	}
-	return ln, Handler(c.WebAddr), "http://" + ln.Addr().String() + "/", nil
+	return ln, Handler(c.WebAddr), "http://" + BrowsableAddr(ln.Addr().String()) + "/", nil
+}
+
+// BrowsableAddr replaces a wildcard bind address (0.0.0.0, ::) with the host's first private
+// IPv4 address (or loopback) so the printed URL actually opens in a browser.
+func BrowsableAddr(addr string) string {
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	if ip := net.ParseIP(h); h != "" && (ip == nil || !ip.IsUnspecified()) {
+		return addr
+	}
+	h = "127.0.0.1"
+	if as, _ := net.InterfaceAddrs(); as != nil {
+		for _, a := range as {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
+				h = n.IP.String()
+				break
+			}
+		}
+	}
+	return net.JoinHostPort(h, p)
 }
 
 // Serve starts the web UI and blocks.
